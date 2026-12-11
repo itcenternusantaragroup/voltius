@@ -1,17 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { DialogButton, HeroDialog } from "@/components/shared/AdaptiveDialog";
 import { useSubscriptionStore } from "@/stores/subscriptionStore";
-import { useVaultStore } from "@/stores/vaultStore";
 import { useUIStore } from "@/stores/uiStore";
 import { startTrialOrCheckout } from "@/services/promos";
 import { usePlanDisplay } from "@/services/planDisplay";
 import { AvailableWithPlan } from "@/components/shared/AvailableWithPlan";
 
-/** Free accounts keep the one vault they start with; more vaults are a Pro feature. */
+/** Fork: multiple vaults are unlocked for everyone, no sign-in needed. Vaults persist locally (vaultStore). */
 export function useVaultLimitReached(): boolean {
-  const isPro = useSubscriptionStore((s) => s.isPro);
-  const vaultCount = useVaultStore((s) => s.vaults.length);
-  return !isPro && vaultCount >= 1;
+  return false;
 }
 
 export function VaultLimitModal({ onClose }: { onClose: () => void }) {
