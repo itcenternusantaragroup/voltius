@@ -42,7 +42,7 @@ export const hydrateVaultObjectStores = async (): Promise<void> => {
 export const vaultPorts: VaultPorts = {
   vaults: {
     list: () => useVaultStore.getState().vaults,
-    add: (name) => useVaultStore.getState().addVault(name),
+    add: (name, id) => useVaultStore.getState().addVault(name, id),
     rename: (id, name) => useVaultStore.getState().renameVault(id, name),
     remove: (id) => useVaultStore.getState().removeVault(id),
   },

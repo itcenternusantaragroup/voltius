@@ -7,6 +7,9 @@ import { vaultRowToVault, type VaultsSection } from "@/services/vaultSection";
 import { isAliveRow, pruneTombstones } from "@/services/syncedRows";
 import { PERSONAL_VAULT, withPersonalFirst } from "@/services/vaultLookup";
 
+/** Fork limit: every account may hold up to this many vaults, no sign-in needed. */
+export const MAX_VAULTS = 10;
+
 export interface Vault {
   id: string;
   name: string;
@@ -24,7 +27,8 @@ interface VaultStore {
   toggleVault: (id: string) => void;
   selectVaultOnly: (id: string) => void;
   isSelected: (id: string) => boolean;
-  addVault: (name: string) => Vault;
+  /** Throws once MAX_VAULTS exist. `id` re-creates a known vault (e.g. one bound to a sync gist). */
+  addVault: (name: string, id?: string) => Vault;
   renameVault: (id: string, name: string) => void;
   removeVault: (id: string) => void;
   setVaultTeamId: (vaultId: string, teamId: string | null) => void;
@@ -53,9 +57,14 @@ const mainVaultStore = create<VaultStore>()(
         })),
       selectVaultOnly: (id) => set({ selectedVaultIds: [id] }),
       isSelected: (id) => get().selectedVaultIds.includes(id),
-      addVault: (name) => {
-        const vault: Vault = { id: crypto.randomUUID(), name, updatedAt: settingsStamp() };
-        set((s) => ({ vaults: [...s.vaults, vault] }));
+      addVault: (name, id = crypto.randomUUID()) => {
+        if (get().vaults.length >= MAX_VAULTS) throw new Error(`You can have at most ${MAX_VAULTS} vaults`);
+        if (get().vaults.some((v) => v.id === id)) throw new Error(`Vault "${id}" already exists`);
+        const vault: Vault = { id, name, updatedAt: settingsStamp() };
+        set((s) => {
+          const { [id]: _, ...deletedVaults } = s.deletedVaults;
+          return { vaults: [...s.vaults, vault], deletedVaults };
+        });
         pushSettingsChange();
         return vault;
       },

@@ -15,7 +15,7 @@ import { ENTITY_FILES, onRemotePayloadMerged } from "@/services/sync";
 import { useSyncPrefsStore } from "@/stores/syncPrefsStore";
 import { useSyncedPluginStore } from "@/stores/syncedPluginStore";
 
-const PLUGIN_ID = "gist-sync-import-test";
+const PLUGIN_ID = "plugin-gist-sync";
 const KEY = "ab".repeat(32);
 
 const host = (id: string, name: string, at: string) => ({

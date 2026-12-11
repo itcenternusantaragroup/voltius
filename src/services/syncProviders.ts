@@ -1,7 +1,6 @@
 import type { PluginManifest, SettingsPage, SyncProviderAvailability, SyncProviderSummary } from "@/plugins/api";
 import type { MarketplacePlugin } from "@/stores/marketplaceStore";
 import { attributePage } from "@/plugins/attributePage";
-import { uninstalledEntries } from "@/plugins/uninstalledEntries";
 import type { SyncStatus } from "./sync";
 import {
   NOT_CONFIGURED_SYNC_STATE,
@@ -11,6 +10,7 @@ import {
   type SyncProviderSnapshot,
 } from "./syncStatus";
 import { compareStrings } from "@/utils/localeFormat";
+import { ALWAYS_ON_PLUGIN_ID } from "@/plugins/alwaysOn";
 
 export const SYNC_PROVIDER_PERMISSION = "sync:write";
 export const VOLTIUS_PROVIDER_ID = "voltius";
@@ -72,33 +72,6 @@ export interface EffectiveSync {
 
 const STATUS_RANK: Record<SyncStatus, number> = { idle: 0, success: 1, partial: 2, syncing: 3, offline: 4, error: 5 };
 
-const VOLTIUS_ACTIONS: Partial<Record<SyncProviderAvailability, SyncProviderAction>> = {
-  locked: { kind: "signIn" },
-  needs_upgrade: { kind: "upgrade" },
-  paused: { kind: "resume" },
-};
-
-const VOLTIUS_PAUSE_TOGGLES: Partial<Record<SyncProviderAvailability, SyncProviderAction>> = {
-  active: { kind: "pause" },
-  paused: { kind: "resume" },
-};
-
-function voltiusProvider(v: VoltiusSyncInput): SyncProviderView {
-  const availability: SyncProviderAvailability =
-    v.accountMode !== "server" ? "locked" : v.paused ? "paused" : !v.isPro ? "needs_upgrade" : "active";
-  const active = availability === "active";
-  return {
-    id: VOLTIUS_PROVIDER_ID,
-    label: v.label,
-    icon: "lucide:cloud",
-    availability,
-    state: { ...v.state, configured: active },
-    syncNow: active || availability === "paused" ? v.syncNow : null,
-    action: availability === "needs_upgrade" && !v.canUpgrade ? null : VOLTIUS_ACTIONS[availability] ?? null,
-    pauseToggle: VOLTIUS_PAUSE_TOGGLES[availability] ?? null,
-  };
-}
-
 function exposedSyncNow(pluginId: string, exposed: unknown): (() => Promise<void>) | null {
   let fn: unknown;
   try {
@@ -127,13 +100,17 @@ function pluginProvider(p: LoadedPluginInfo, page: SettingsPage | undefined): Sy
   };
 }
 
+/** Fork: the per-vault GitHub Gist plugin is the only sync provider. Voltius cloud,
+ *  Cloudflare, S3 and every other sync plugin are off for good. */
+export const ONLY_SYNC_PROVIDER_ID = ALWAYS_ON_PLUGIN_ID;
+
 export function buildSyncProviders(inputs: SyncProviderInputs): SyncProviderView[] {
   const pluginIds = inputs.plugins.map((p) => p.manifest.id);
   const plugins = inputs.plugins
-    .filter((p) => p.manifest.permissions.includes(SYNC_PROVIDER_PERMISSION))
+    .filter((p) => p.manifest.id === ONLY_SYNC_PROVIDER_ID && p.manifest.permissions.includes(SYNC_PROVIDER_PERMISSION))
     .map((p) => pluginProvider(p, inputs.settingsPages.find((page) => attributePage(page.id, pluginIds) === p.manifest.id)))
     .sort((a, b) => compareStrings(a.label, b.label));
-  return [voltiusProvider(inputs.voltius), ...plugins];
+  return plugins;
 }
 
 export function splitCloudProvider(providers: SyncProviderView[]): { cloud?: SyncProviderView; others: SyncProviderView[] } {
@@ -177,8 +154,8 @@ export function aggregateSyncStatus(providers: SyncProviderView[], nearby = 0): 
   };
 }
 
-export function availableCatalogProviders(catalog: MarketplacePlugin[], installedIds: ReadonlySet<string>): MarketplacePlugin[] {
-  return uninstalledEntries(catalog, installedIds).filter((p) => Boolean(p.permissions?.includes(SYNC_PROVIDER_PERMISSION)));
+export function availableCatalogProviders(_catalog: MarketplacePlugin[], _installedIds: ReadonlySet<string>): MarketplacePlugin[] {
+  return [];
 }
 
 export function toSyncProviderSummary(p: SyncProviderView): SyncProviderSummary {

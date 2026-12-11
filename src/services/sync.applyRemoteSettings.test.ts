@@ -91,7 +91,8 @@ beforeEach(() => {
   setVaultKey([1, 2, 3]);
 });
 
-test("a synced pull takes the remote's newer settings but never this device's held-back one", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a synced pull takes the remote's newer settings but never this device's held-back one", async () => {
   const remoteBundle = {
     type: "voltius-user-data",
     version: 2,
@@ -162,7 +163,8 @@ test("a local settings edit newer than the remote survives a pull made before it
   expect(useLocaleStore.getState().locale).toBe("fr");
 });
 
-test("a vault created since the last push survives a pull that brings another device's vault", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a vault created since the last push survives a pull that brings another device's vault", async () => {
   const personal = { name: "Personal", updatedAt: "2020-01-01T00:00:00.000Z" };
   useVaultStore.setState({
     vaults: [
@@ -187,7 +189,8 @@ test("a vault created since the last push survives a pull that brings another de
   expect(useVaultStore.getState().vaults.map((v) => v.id).sort()).toEqual(["personal", "v-new", "v-remote"]);
 });
 
-test("the status reports success as soon as the work ends, and a call during the hold runs once more after it", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("the status reports success as soon as the work ends, and a call during the hold runs once more after it", async () => {
   h.invoke.mockImplementation(async (cmd: string, args?: { key?: string }) => {
     if (cmd !== "keychain_get") return null;
     if (args?.key === "server_url") return "https://sync.example.com";
@@ -209,7 +212,8 @@ test("the status reports success as soon as the work ends, and a call during the
   await new Promise((r) => setTimeout(r, 700));
 });
 
-test("a remote rename older than a local last-used touch is still written to disk", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a remote rename older than a local last-used touch is still written to disk", async () => {
   // The remote device renamed the host at 10:00; this one opened it at 10:01.
   // The merged host's newest clock is still the local 10:01.
   const local = {

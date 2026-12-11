@@ -1,14 +1,10 @@
 import { Icon } from "@iconify/react";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useSyncPrefsStore } from "@/stores/syncPrefsStore";
-import { domainOf, isDeviceScopedDefault } from "@/services/user-data/settingKeys";
-import { setKeySync } from "@/services/user-data/syncChoice";
 import { useIsMobile } from "@/utils/platform";
 import { ListRowContext } from "@/components/shared/listRowContext";
-import { Toggle } from "@/components/shared/Toggle";
 import { Managed, ManagedNote } from "@/components/shared/ManagedNote";
-import { inPolicyRange, isEnforcedLock, usePolicyLock, usePolicyRange, usePolicyRefresh } from "@/stores/policyStore";
+import { inPolicyRange, isEnforcedLock, usePolicyLock, usePolicyRange } from "@/stores/policyStore";
 import { builtIn } from "@/services/policy/adminDefaults";
 import BottomSheet from "@/components/mobile/sheets/BottomSheet";
 import { SheetActionRow } from "@/components/mobile/sheets/SheetActionRow";
@@ -116,7 +112,6 @@ export function SettingRow({ title, desc, dirty, onReset, dimmed, truncateDesc, 
       </div>
       <div className="flex flex-col items-end gap-1.5 shrink-0">
         <div className="flex items-center gap-2">
-          {syncKey && !managed.locked && <SyncKeyButton path={syncKey} />}
           {dirty && onReset && managed.resettable && <ResetButton onReset={onReset} alwaysVisible={resetAlwaysVisible} />}
           {dirty && !managed.locked && <DirtyDot />}
           <RowControl managed={managed}>{children}</RowControl>
@@ -264,61 +259,6 @@ export function ResetButton({ onReset, alwaysVisible }: { onReset: () => void; a
   );
 }
 
-/** Per-setting cloud sync state, shared by the desktop cloud button and the Android row sheet. */
-function useKeySync(path: string) {
-  const domainSynced = useSyncPrefsStore((s) => s.isDomainSynced(domainOf(path)));
-  const synced = useSyncPrefsStore((s) => s.isSettingSynced(path));
-  const deviceDefault = useSyncPrefsStore((s) => isDeviceScopedDefault(path, s.settingSyncOverrides ?? {}));
-  usePolicyRefresh();
-  return { domainSynced, synced, deviceDefault };
-}
-
-export function SyncKeyButton({ path }: { path: string }) {
-  return (
-    <Managed policyKey={`sync.settings.${path}`}>
-      <SyncKeyButtonInner path={path} />
-    </Managed>
-  );
-}
-
-function SyncKeyButtonInner({ path }: { path: string }) {
-  const { t } = useTranslation();
-  const isMobile = useIsMobile();
-  const { domainSynced, synced, deviceDefault } = useKeySync(path);
-
-  const title = !domainSynced
-    ? t("settings.sync.keyButton.domainOff")
-    : synced
-      ? t("settings.sync.keyButton.hold")
-      : deviceDefault
-        ? t("settings.sync.keyButton.deviceDefault")
-        : t("settings.sync.keyButton.resume");
-
-  // Muted once the domain itself is off: without this, a domain-off row is
-  // visually indistinguishable from a setting the user held back individually.
-  const accented = domainSynced && !synced && !deviceDefault;
-
-  return (
-    <button
-      data-testid="sync-key-button"
-      data-sync-key={path}
-      disabled={!domainSynced}
-      onClick={() => setKeySync(path, !synced)}
-      title={title}
-      aria-label={title}
-      className={isMobile
-        // Touch: always visible, with a 40 dp target.
-        ? "p-2.5 -m-1.5 rounded-full text-(--t-text-muted)"
-        : `p-1 rounded-sm transition-opacity text-(--t-text-muted)${synced ? " opacity-0 group-hover:opacity-100 focus-visible:opacity-100" : ""}`}
-      style={{ color: accented ? "var(--t-accent)" : undefined }}
-      onMouseEnter={(e) => { if (domainSynced) e.currentTarget.style.color = "var(--t-text-bright)"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.color = accented ? "var(--t-accent)" : ""; }}
-    >
-      <Icon icon={synced ? "lucide:cloud" : "lucide:cloud-off"} width={isMobile ? 16 : 11} />
-    </button>
-  );
-}
-
 /**
  * Android settings row (M3 list item): title + supporting text, the control trailing,
  * 56 dp min (72 with two lines). A tap on the text runs the control (MobileSettings
@@ -342,7 +282,8 @@ function MobileSettingRow({ title, desc, dirty, onReset, dimmed, truncateDesc, s
   const managed = useRowManaged(policyKey ?? syncKey);
   const [sheet, setSheet] = useState(false);
   const canReset = !!(dirty && onReset) && managed.resettable;
-  const hasActions = canReset || (!!syncKey && !managed.locked);
+  // Fork: settings never sync, so rows carry no per-setting sync switch.
+  const hasActions = canReset;
   const { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel, onContextMenu, onClick } = useLongPress(() => setSheet(true));
   const ref = useRef<HTMLDivElement>(null);
   // Rows whose tap does something get the B5 ripple; a row holding only a text field doesn't.
@@ -369,7 +310,6 @@ function MobileSettingRow({ title, desc, dirty, onReset, dimmed, truncateDesc, s
         <div className="flex items-center gap-1.5 text-base text-(--t-text-primary)" style={style}>
           <span className="min-w-0">{title}</span>
           {dirty && !managed.locked && <DirtyDot />}
-          {syncKey && <HeldBackMark path={syncKey} />}
         </div>
         {desc !== undefined && (
           <div className={`text-sm mt-0.5 text-(--t-text-dim)${truncateDesc ? " truncate" : ""}`} style={style}>
@@ -404,7 +344,6 @@ function MobileSettingRow({ title, desc, dirty, onReset, dimmed, truncateDesc, s
               it={{ icon: "lucide:rotate-ccw", label: t("settings.shared.resetToDefault"), slug: "reset", onTap: () => { onReset!(); setSheet(false); } }}
             />
           )}
-          {syncKey && !managed.locked && <SyncSheetRow path={syncKey} />}
         </BottomSheet>
     )}
     </>
@@ -412,44 +351,6 @@ function MobileSettingRow({ title, desc, dirty, onReset, dimmed, truncateDesc, s
 }
 
 /** Status only, not a button: the setting is held back from cloud sync. */
-function HeldBackMark({ path }: { path: string }) {
-  const { t } = useTranslation();
-  const { domainSynced, synced } = useKeySync(path);
-  if (synced || !domainSynced) return null;
-  return <Icon icon="lucide:cloud-off" width={14} className="shrink-0 text-(--t-text-dim)" aria-label={t("settings.shared.sync.off")} />;
-}
-
-/** "Sync this setting" switch inside the Android row actions sheet. */
-function SyncSheetRow({ path }: { path: string }) {
-  return (
-    <Managed policyKey={`sync.settings.${path}`}>
-      <SyncSheetRowInner path={path} />
-    </Managed>
-  );
-}
-
-function SyncSheetRowInner({ path }: { path: string }) {
-  const { t } = useTranslation();
-  const { domainSynced, synced, deviceDefault } = useKeySync(path);
-  const sub = !domainSynced
-    ? t("settings.sync.keyButton.domainOff")
-    : synced
-      ? t("settings.shared.sync.on")
-      : deviceDefault
-        ? t("settings.shared.sync.deviceDefault")
-        : t("settings.shared.sync.off");
-  return (
-    <div {...{ [ROW_ATTR]: "" }} data-ripple data-setting-sync={path} className="relative flex w-full items-center gap-3 px-3 py-3 rounded-xl">
-      <Icon icon={synced ? "lucide:cloud" : "lucide:cloud-off"} width={18} className="shrink-0 text-(--t-text-primary)" />
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-(--t-text-primary)">{t("settings.shared.sync.label")}</p>
-        <p className="text-xs mt-0.5 text-(--t-text-dim)">{sub}</p>
-      </div>
-      <Toggle checked={synced} disabled={!domainSynced} onChange={(v) => setKeySync(path, v)} aria-label={t("settings.shared.sync.label")} />
-    </div>
-  );
-}
-
 export function FormButtons({ onCancel, submitLabel, submitting }: {
   onCancel: () => void;
   submitLabel: string;

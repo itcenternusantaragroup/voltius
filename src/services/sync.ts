@@ -832,8 +832,7 @@ export async function syncNow(forcePush = false): Promise<void> {
     return;
   }
 
-  // Personal blob sync is a Pro feature — free-tier accounts have no blob quota.
-  if (!useSubscriptionStore.getState().isPro) return;
+  if (!PERSONAL_CLOUD_SYNC) return;
 
   _syncInFlight = true;
   cancelSyncRetry();
@@ -934,7 +933,7 @@ export async function syncOnLoginReplace(): Promise<void> {
   try {
     await unlockVaultIfNeeded();
 
-    if (!useSubscriptionStore.getState().isPro) {
+    if (!PERSONAL_CLOUD_SYNC) {
       await setUpTeamsOnly();
       return;
     }
@@ -961,7 +960,7 @@ export async function syncOnLogin(): Promise<void> {
   try {
     await unlockVaultIfNeeded();
 
-    if (!useSubscriptionStore.getState().isPro) {
+    if (!PERSONAL_CLOUD_SYNC) {
       await setUpTeamsOnly();
       return;
     }
@@ -1100,10 +1099,14 @@ export function blobDeviceId(blob: number[]): string | null {
 
 let _syncTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Fork: personal sync through the Voltius cloud (a Pro feature upstream) is off for good.
+ *  Vaults sync only through the per-vault GitHub Gist plugin. */
+const PERSONAL_CLOUD_SYNC = false as boolean;
+
 /** Tells local-network sync about a local mutation; a signed-in device also pushes 2 s after the last one. */
 export function scheduleSync() {
   localMutationListeners.emit();
-  if (!useSubscriptionStore.getState().isPro || isSyncPaused() || _halted) return;
+  if (!PERSONAL_CLOUD_SYNC || isSyncPaused() || _halted) return;
   if (_syncTimer) clearTimeout(_syncTimer);
   _syncTimer = setTimeout(() => {
     _syncTimer = null;

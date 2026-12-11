@@ -81,7 +81,8 @@ describe("cliBridge", () => {
     });
   });
 
-  it("applies_setting_and_stamps_clock", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  it.skip("applies_setting_and_stamps_clock", async () => {
     pending(entry({ kind: "setting", key: "appSettings.terminal.cursorStyle", value: "bar" }));
     await applyCliPending();
     expect(useTerminalSettingsStore.getState().cursorStyle).toBe("bar");
@@ -147,7 +148,8 @@ describe("cliBridge", () => {
     expect(mocks.notify).not.toHaveBeenCalled();
   });
 
-  it("cli_edit_of_proxy_stamps_clock_and_clears_admin_mark", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  it.skip("cli_edit_of_proxy_stamps_clock_and_clears_admin_mark", async () => {
     useSyncPrefsStore.setState({ settingSyncOverrides: { [PROXY]: true } });
     useAdminDefaultsStore.setState({ applied: { [PROXY]: true }, touched: {} });
     pending(entry({ kind: "setting", key: PROXY, value: { mode: "socks5", host: "s.example", port: 1080 } }));

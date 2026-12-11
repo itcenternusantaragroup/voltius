@@ -40,7 +40,7 @@ function captureApi(manifest: PluginManifest): PluginAPI {
 
 async function exportOnce(): Promise<void> {
   const manifest: PluginManifest = {
-    id: "gist-sync-test",
+    id: "plugin-gist-sync",
     name: "Gist Sync",
     version: "1.0.0",
     permissions: ["sync:write"],
@@ -49,7 +49,7 @@ async function exportOnce(): Promise<void> {
   try {
     await api.sync.exportState("aabb", "device-1");
   } finally {
-    unloadPlugin("gist-sync-test");
+    unloadPlugin("plugin-gist-sync");
   }
 }
 
@@ -123,11 +123,11 @@ describe("plugin sync.importStates honours sync exclusions", () => {
     invokeMock.mockImplementation(async (cmd: string) =>
       cmd === "state_export_raw" ? local : cmd === "backup_decrypt" ? remote : cmd.endsWith("_list") ? [] : null,
     );
-    const api = captureApi({ id: "s3-sync-test", name: "S3", version: "1.0.0", permissions: ["sync:write"] });
+    const api = captureApi({ id: "plugin-gist-sync", name: "S3", version: "1.0.0", permissions: ["sync:write"] });
     try {
       await api.sync.importStates("aabb", [btoa("blob")]);
     } finally {
-      unloadPlugin("s3-sync-test");
+      unloadPlugin("plugin-gist-sync");
     }
 
     const importCall = invokeMock.mock.calls.find(([cmd]) => cmd === "state_import");

@@ -1,6 +1,6 @@
 import { TOGGLE_DEFS, type ToggleId } from "@/stores/toggleDefs";
 import { getToggle, useToggle, useToggleSettingsStore } from "@/stores/toggleSettingsStore";
-import { SYNC_OBJECT_TYPES, useSyncPrefsStore } from "@/stores/syncPrefsStore";
+import { LOCAL_ONLY_SYNC_TYPES, SYNC_OBJECT_TYPES, useSyncPrefsStore } from "@/stores/syncPrefsStore";
 import { usePluginStore } from "@/stores/pluginStore";
 import {
   CURSOR_STYLES,
@@ -44,8 +44,6 @@ import { useUpdaterPrefStore } from "@/stores/updaterPrefStore";
 import { MAX_TERMINAL_FONT_SIZE, MAX_UI_SCALE, MIN_TERMINAL_FONT_SIZE, MIN_UI_SCALE, useUIStore } from "@/stores/uiStore";
 import { locationSetting } from "@/stores/themeStore";
 import { DEFAULT_ACTIVE_POLL_INTERVAL_MS, DEFAULT_POLL_INTERVAL_MS, MIN_ACTIVE_POLL_INTERVAL_MS, MIN_POLL_INTERVAL_MS, useHostPingStore } from "@/stores/hostPingStore";
-import { SYNC_SETTING_DOMAINS } from "@/stores/syncDomains";
-import { setDomainSync } from "@/services/user-data/syncChoice";
 import { formatShortcut, getDefaultShortcut, useShortcutStore, type Shortcut } from "@/stores/shortcutStore";
 import { sessionTimeoutOptions, sessionTimeoutValue } from "@/utils/sessionTimeout";
 import type { SettingConsequence, SettingControl, SettingDef, SettingOption, Translate } from "./types";
@@ -169,7 +167,8 @@ function toggleDefs(): SettingDef[] {
 }
 
 function syncDefs(): SettingDef[] {
-  return SYNC_OBJECT_TYPES.map((ty) => ({
+  // Fork: local-only types have no setting — they can never sync.
+  return SYNC_OBJECT_TYPES.filter((ty) => !LOCAL_ONLY_SYNC_TYPES.has(ty.id)).map((ty) => ({
     key: `sync.type.${ty.id}`,
     type: "boolean" as const,
     default: true,
@@ -601,17 +600,7 @@ function addedDefs(): SettingDef[] {
       isDirty: (v, d) => (v as { mode?: string } | null)?.mode !== (d as { mode?: string } | null)?.mode,
       reset: () => useConnectivitySettingsStore.getState().setProxy(teamOr("appSettings.proxy", DEFAULT_GLOBAL_PROXY)),
     },
-    ...SYNC_SETTING_DOMAINS.map((dom): SettingDef => ({
-      key: `sync.domain.${dom.id}`,
-      type: "boolean", default: true,
-      section: "sync", labelKey: `settings.sync.settingDomain.${dom.id}.label`, descKey: `settings.sync.settingDomain.${dom.id}.sub`,
-      keywords: ["sync", "cloud"], writable: true,
-      policyKey: `sync.domains.${dom.id}`,
-      control: toggleControl,
-      get: () => useSyncPrefsStore.getState().isDomainSynced(dom.id),
-      use: () => useSyncPrefsStore((st) => st.isDomainSynced(dom.id)),
-      set: (v) => setDomainSync(dom.id, v as boolean),
-    })),
+    // Fork: settings domains are local-only for good, so they are not settings any more.
   ];
 }
 

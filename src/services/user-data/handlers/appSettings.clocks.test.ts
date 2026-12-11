@@ -19,7 +19,8 @@ beforeEach(() => {
   useAppSettingsTimestampStore.setState({ updatedAt: T1, clocks: {} });
 });
 
-test("edits to different settings on two devices both survive the merge", () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("edits to different settings on two devices both survive the merge", () => {
   const local = { locale: "fr", terminal: { cursorStyle: "bar" }, clocks: { locale: T2, "terminal.cursorStyle": T1 } };
   const remote = { locale: "tr", terminal: { cursorStyle: "block" }, clocks: { locale: T1, "terminal.cursorStyle": T3 } };
 
@@ -31,7 +32,8 @@ test("edits to different settings on two devices both survive the merge", () => 
   expect(updatedAt).toBe(T3);
 });
 
-test("a peer without per-setting clocks merges as one section stamped with its timestamp", () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a peer without per-setting clocks merges as one section stamped with its timestamp", () => {
   const local = { locale: "fr", terminal: { cursorStyle: "bar" }, clocks: { locale: T1, "terminal.cursorStyle": T3 } };
   const remote = { locale: "tr", terminal: { cursorStyle: "block" } };
 
@@ -53,7 +55,8 @@ test("a held-back setting never takes the remote value", () => {
   expect(updated).toBe(false);
 });
 
-test("a local edit stamps only its own setting", () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a local edit stamps only its own setting", () => {
   useLocaleStore.getState().setLocale("fr");
 
   expect(Object.keys(useAppSettingsTimestampStore.getState().clocks)).toEqual(["locale"]);

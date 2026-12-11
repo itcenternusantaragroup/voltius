@@ -314,6 +314,11 @@ export interface PluginActiveTunnel {
 }
 
 /** A vault the user organizes objects into. Unrelated to `api.vault`, which is plugin storage. */
+/** Restricts a sync export/import to one vault's objects (per-vault destinations such as gist-sync). */
+export interface VaultScope {
+  vaultId?: string;
+}
+
 export interface PluginVault {
   id: string;
   name: string;
@@ -943,7 +948,8 @@ export interface PluginAPI {
   // below is this plugin's own secret storage and is a different thing.
   vaults: {
     list(): PluginVault[];
-    create(name: string): PluginVault;
+    /** `opts.id` re-creates a vault known from elsewhere (e.g. a sync gist); rejects past the vault limit. */
+    create(name: string, opts?: { id?: string }): PluginVault;
     /** Rejects a team vault. */
     rename(id: string, name: string): void;
     /**
@@ -1415,15 +1421,17 @@ export interface PluginAPI {
      * Export the full app state (connections, keys, identities, secrets) as a
      * base64-encoded XChaCha20-Poly1305 encrypted blob — same format as cloud sync.
      * encKey: 64-char hex string (32 bytes). Requires sync:write.
+     * With `vaultId`, only that vault's objects and their secrets are exported
+     * (importStates likewise accepts only that vault's objects from the blobs).
      */
-    exportState(encKey: string, deviceId: string): Promise<string>;
+    exportState(encKey: string, deviceId: string, opts?: VaultScope): Promise<string>;
     /**
      * CRDT-merge one or more remote encrypted blobs into local state, then
      * reload all entity stores. blobs: base64-encoded (same format as exportState).
      * Unreadable blobs are skipped and their indices returned; rejects if none
      * could be read. Requires sync:write.
      */
-    importStates(encKey: string, blobs: string[]): Promise<{ unreadable: number[] }>;
+    importStates(encKey: string, blobs: string[], opts?: VaultScope): Promise<{ unreadable: number[] }>;
   };
 
   // Inter-plugin communication (always available), plus plugin inventory and

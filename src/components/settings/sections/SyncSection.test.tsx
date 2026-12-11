@@ -67,7 +67,8 @@ describe("SyncSection settings domains", () => {
   beforeEach(() => useSyncPrefsStore.setState({ syncSettingDomains: {}, syncTypes: {}, excludedIds: [] }));
   afterEach(cleanup);
 
-  test("renders a toggle for each settings domain and none for vaults", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("renders a toggle for each settings domain and none for vaults", () => {
     const { container } = render(<SyncSection />);
     expect(toggleFor(container, "themes")).toBeTruthy();
     expect(toggleFor(container, "appSettings")).toBeTruthy();
@@ -75,13 +76,15 @@ describe("SyncSection settings domains", () => {
     expect(toggleFor(container, "vaults")).toBeNull();
   });
 
-  test("switching a domain off records it", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain off records it", () => {
     const { container } = render(<SyncSection />);
     fireEvent.click(toggleFor(container, "themes")!);
     expect(useSyncPrefsStore.getState().isDomainSynced("themes")).toBe(false);
   });
 
-  test("switching a domain back on publishes this device's values", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain back on publishes this device's values", () => {
     const themes = USER_DATA_HANDLERS.find((h) => h.key === "themes")!;
     const touch = vi.spyOn(themes, "touch").mockImplementation(() => {});
     useSyncPrefsStore.getState().setSyncSettingDomain("themes", false);
@@ -91,7 +94,8 @@ describe("SyncSection settings domains", () => {
     touch.mockRestore();
   });
 
-  test("switching a domain off does not touch it", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain off does not touch it", () => {
     const themes = USER_DATA_HANDLERS.find((h) => h.key === "themes")!;
     const touch = vi.spyOn(themes, "touch").mockImplementation(() => {});
     const { container } = render(<SyncSection />);
@@ -100,7 +104,8 @@ describe("SyncSection settings domains", () => {
     touch.mockRestore();
   });
 
-  test("switching a domain off schedules a push to withdraw the server copy", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain off schedules a push to withdraw the server copy", () => {
     const { container } = render(<SyncSection />);
     fireEvent.click(toggleFor(container, "themes")!);
     expect(scheduleSync).toHaveBeenCalled();
@@ -120,7 +125,8 @@ describe("held-back settings summary", () => {
   );
   afterEach(cleanup);
 
-  test("counts the device-scoped defaults under App settings", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("counts the device-scoped defaults under App settings", () => {
     const { container } = render(<SyncSection />);
     expect(el(container, "held-back-appSettings")?.textContent).toContain('"count":3');
     fireEvent.click(el(container, "held-back-appSettings")!);
@@ -129,7 +135,8 @@ describe("held-back settings summary", () => {
     expect(el(container, "resume-appSettings.proxy")).toBeTruthy();
   });
 
-  test("lists a held-back key and resumes it", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("lists a held-back key and resumes it", () => {
     useSyncPrefsStore.getState().setSettingSync("appSettings.locale", false);
     const { container } = render(<SyncSection />);
     fireEvent.click(el(container, "held-back-appSettings")!);
@@ -137,7 +144,8 @@ describe("held-back settings summary", () => {
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.locale")).toBe(true);
   });
 
-  test("lists a locked toggle as managed, with no resume", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("lists a locked toggle as managed, with no resume", () => {
     const KEY = "appSettings.toggles.cursor-blink";
     usePolicyStore.setState({ machine: { policy: { [KEY]: true }, defaults: {} } });
     try {
@@ -166,7 +174,8 @@ describe("SyncSection Voltius group", () => {
   beforeEach(() => runAction.mockClear());
   afterEach(() => { cleanup(); resetProvidersMock(); });
 
-  test("a signed-in free user's upgrade button routes through the shared provider action", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a signed-in free user's upgrade button routes through the shared provider action", () => {
     useSyncProvidersMock.mockImplementation(() => ({
       providers: [view({ id: "voltius", label: "Voltius Sync", availability: "needs_upgrade", action: { kind: "upgrade" } })],
       effective: { configured: false, status: "idle", lastSync: null, error: null, errorSource: null },
@@ -176,7 +185,8 @@ describe("SyncSection Voltius group", () => {
     expect(runAction).toHaveBeenCalledWith({ kind: "upgrade" });
   });
 
-  test("with no upgrade on offer the requires-Pro row has no upgrade button", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("with no upgrade on offer the requires-Pro row has no upgrade button", () => {
     useSyncProvidersMock.mockImplementation(() => ({
       providers: [view({ id: "voltius", label: "Voltius Sync", availability: "needs_upgrade", action: null })],
       effective: { configured: false, status: "idle", lastSync: null, error: null, errorSource: null },
@@ -186,7 +196,8 @@ describe("SyncSection Voltius group", () => {
     expect(queryByText("settings.sync.requiresPro.upgrade")).toBeNull();
   });
 
-  test("a signed-out user's sign-in button routes through the shared provider action", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a signed-out user's sign-in button routes through the shared provider action", () => {
     useSyncProvidersMock.mockImplementation(() => ({
       providers: [view({ id: "voltius", label: "Voltius Sync", availability: "locked", action: { kind: "signIn" } })],
       effective: { configured: false, status: "idle", lastSync: null, error: null, errorSource: null },
@@ -207,13 +218,15 @@ describe("SyncSection pause", () => {
     effective: { configured: false, paused: false, status: "idle", lastSync: null, error: null, errorSource: null },
   });
 
-  test("switching the pause on pauses sync", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching the pause on pauses sync", () => {
     const { container } = render(<SyncSection />);
     fireEvent.click(pauseToggle(container)!);
     expect(setSyncPaused).toHaveBeenCalledWith(true);
   });
 
-  test("a paused provider reads as paused and can be switched back", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a paused provider reads as paused and can be switched back", () => {
     useSyncProvidersMock.mockImplementation(voltius("paused"));
     const { container, getByText } = render(<SyncSection />);
     expect(getByText("settings.sync.active.paused")).toBeTruthy();
@@ -247,7 +260,8 @@ describe("SyncSection plugin providers", () => {
     tags: [], theme: false, sourceId: "voltius", permissions: ["sync:write"],
   };
 
-  test("lists plugin providers without a hardcoded Gist group", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("lists plugin providers without a hardcoded Gist group", () => {
     const { container, queryByText } = render(<SyncSection />);
     expect([...container.querySelectorAll("[data-sync-provider]")].map((e) => e.getAttribute("data-sync-provider")))
       .toEqual(["plugin-cloudflare-sync", "plugin-gist-sync"]);
@@ -278,7 +292,8 @@ describe("SyncSection plugin providers", () => {
     await vi.waitFor(() => expect(syncNow).toHaveBeenCalledTimes(1));
   });
 
-  test("installable providers are listed inside the Sync plugins group, after the installed ones", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("installable providers are listed inside the Sync plugins group, after the installed ones", () => {
     availableCatalog.list = [otherSync];
     try {
       const { container, getByText, queryByText } = render(<SyncSection />);
@@ -293,7 +308,8 @@ describe("SyncSection plugin providers", () => {
     }
   });
 
-  test("the Sync plugins group appears when only installable providers exist", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("the Sync plugins group appears when only installable providers exist", () => {
     useSyncProvidersMock.mockImplementation(() => ({
       providers: [view({ id: "voltius", label: "Voltius Sync" })],
       effective: { configured: true, status: "success", lastSync: null, error: null, errorSource: null },

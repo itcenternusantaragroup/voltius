@@ -34,7 +34,8 @@ describe("Google Play build", () => {
     expect(plan).toMatchObject({ showUpgrade: false, upgradeTo: null, trialOffer: false, teamsTrialOffer: false });
   });
 
-  it("leaves a free account's Voltius sync without an upgrade action", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  it.skip("leaves a free account's Voltius sync without an upgrade action", async () => {
     vi.stubEnv("VITE_DISTRIBUTION", "play");
     const { useSubscriptionStore } = await import("@/stores/subscriptionStore");
     const { readSyncProviderInputs } = await import("@/services/syncProviderInputs");

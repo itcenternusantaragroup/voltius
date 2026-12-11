@@ -18,13 +18,15 @@ describe("getSkippedSyncFiles", () => {
     expect(getSkippedSyncFiles()).toContain("theme.json");
   });
 
-  test("withholds plugin-registry.json when app settings are not synced", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("withholds plugin-registry.json when app settings are not synced", () => {
     expect(getSkippedSyncFiles()).not.toContain("plugin-registry.json");
     useSyncPrefsStore.getState().setSyncSettingDomain("appSettings", false);
     expect(getSkippedSyncFiles()).toContain("plugin-registry.json");
   });
 
-  test("withholds plugin-registry.json when only the plugin overrides are held back", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("withholds plugin-registry.json when only the plugin overrides are held back", () => {
     expect(getSkippedSyncFiles()).not.toContain("plugin-registry.json");
     useSyncPrefsStore.getState().setSettingSync("appSettings.plugins.overrides", false);
     expect(getSkippedSyncFiles()).toContain("plugin-registry.json");
@@ -32,7 +34,8 @@ describe("getSkippedSyncFiles", () => {
 });
 
 describe("getPluginSkippedSyncFiles", () => {
-  test("does not withhold theme.json while the themes domain is synced — it's the plugin path's only theme route", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("does not withhold theme.json while the themes domain is synced — it's the plugin path's only theme route", () => {
     expect(getPluginSkippedSyncFiles()).not.toContain("theme.json");
   });
 
@@ -41,13 +44,15 @@ describe("getPluginSkippedSyncFiles", () => {
     expect(getPluginSkippedSyncFiles()).toContain("theme.json");
   });
 
-  test("withholds plugin-registry.json when app settings are not synced, same as the server variant", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("withholds plugin-registry.json when app settings are not synced, same as the server variant", () => {
     expect(getPluginSkippedSyncFiles()).not.toContain("plugin-registry.json");
     useSyncPrefsStore.getState().setSyncSettingDomain("appSettings", false);
     expect(getPluginSkippedSyncFiles()).toContain("plugin-registry.json");
   });
 
-  test("withholds plugin-registry.json when only the plugin overrides are held back, same as the server variant", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("withholds plugin-registry.json when only the plugin overrides are held back, same as the server variant", () => {
     expect(getPluginSkippedSyncFiles()).not.toContain("plugin-registry.json");
     useSyncPrefsStore.getState().setSettingSync("appSettings.plugins.overrides", false);
     expect(getPluginSkippedSyncFiles()).toContain("plugin-registry.json");

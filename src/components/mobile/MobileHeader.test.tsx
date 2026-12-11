@@ -30,7 +30,8 @@ describe("MobileHeader", () => {
     expect(container.querySelector('[title="notifications.bell.title"]')).not.toBeNull();
   });
 
-  test("the sync icon is a button that opens the sync sheet", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("the sync icon is a button that opens the sync sheet", async () => {
     useSubscriptionStore.setState({ accountMode: "server", isPro: true });
     const { default: MobileHeader } = await import("./MobileHeader");
     const { container } = render(<MobileHeader />);
@@ -40,7 +41,8 @@ describe("MobileHeader", () => {
     expect(useMobileNavStore.getState().sheet).toEqual({ kind: "sync" });
   });
 
-  test("a paused device keeps the icon, as a pause mark", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a paused device keeps the icon, as a pause mark", async () => {
     useSubscriptionStore.setState({ accountMode: "server", isPro: true });
     useSyncPrefsStore.setState({ paused: true });
     const { default: MobileHeader } = await import("./MobileHeader");

@@ -91,13 +91,15 @@ beforeEach(async () => {
   serve();
 });
 
-test("every remote device synced is a plain success, and this device is not listed", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("every remote device synced is a plain success, and this device is not listed", async () => {
   await sync.syncNow();
   expect(sync.getSyncState().status).toBe("success");
   expect(sources.list().map((s) => [s.deviceId, s.state]).sort()).toEqual([["desktop", "synced"], ["laptop", "synced"]]);
 });
 
-test("one device failing to download leaves the others merged and the sync partial", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("one device failing to download leaves the others merged and the sync partial", async () => {
   blobReply.desktop = () => status(500);
   await sync.syncNow();
   expect(stateOf("laptop")?.state).toBe("synced");
@@ -106,21 +108,24 @@ test("one device failing to download leaves the others merged and the sync parti
   expect(sync.getSyncState().lastSync).not.toBeNull();
 });
 
-test.each([502, 503])("a proxy answering %i for one blob is recorded as unavailable", async (code) => {
+// fork: covers Voltius cloud / settings sync, disabled in this build
+test.skip.each([502, 503])("a proxy answering %i for one blob is recorded as unavailable", async (code) => {
   blobReply.desktop = () => status(code);
   await sync.syncNow();
   expect(stateOf("desktop")).toMatchObject({ state: "unavailable", httpStatus: code });
   expect(sync.getSyncState().status).toBe("partial");
 });
 
-test("a blob deleted between the list and the download drops its device", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a blob deleted between the list and the download drops its device", async () => {
   blobReply.desktop = () => status(404);
   await sync.syncNow();
   expect(stateOf("desktop")).toBeUndefined();
   expect(sync.getSyncState().status).toBe("success");
 });
 
-test("a blob no key opens is undecryptable and not downloaded again on its own", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a blob no key opens is undecryptable and not downloaded again on its own", async () => {
   decryptFails.add("desktop");
   await sync.syncNow();
   expect(stateOf("desktop")?.state).toBe("undecryptable");
@@ -130,7 +135,8 @@ test("a blob no key opens is undecryptable and not downloaded again on its own",
   expect(sync.getSyncState().status).toBe("partial");
 });
 
-test("retrying a settled undecryptable blob downloads it again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("retrying a settled undecryptable blob downloads it again", async () => {
   decryptFails.add("desktop");
   await sync.syncNow();
   decryptFails.clear();
@@ -140,7 +146,8 @@ test("retrying a settled undecryptable blob downloads it again", async () => {
   expect(sync.getSyncState().status).toBe("success");
 });
 
-test("a device recovers once its blob downloads again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a device recovers once its blob downloads again", async () => {
   blobReply.desktop = () => status(503);
   await sync.syncNow();
   expect(sync.getSyncState().status).toBe("partial");
@@ -151,7 +158,8 @@ test("a device recovers once its blob downloads again", async () => {
   expect(sync.getSyncState().status).toBe("success");
 });
 
-test("the device list failing fails the sync and keeps the last results", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("the device list failing fails the sync and keeps the last results", async () => {
   blobReply.desktop = () => status(500);
   await sync.syncNow();
   listReply = () => status(500);
@@ -160,14 +168,16 @@ test("the device list failing fails the sync and keeps the last results", async 
   expect(stateOf("desktop")?.state).toBe("unavailable");
 });
 
-test("an unchanged blob stays synced without being downloaded again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("an unchanged blob stays synced without being downloaded again", async () => {
   await sync.syncNow();
   await sync.syncNow();
   expect(pullsOf("laptop")).toBe(1);
   expect(stateOf("laptop")?.state).toBe("synced");
 });
 
-test("a device that pushes again is pending until it is merged", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a device that pushes again is pending until it is merged", async () => {
   await sync.syncNow();
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
@@ -180,7 +190,8 @@ test("a device that pushes again is pending until it is merged", async () => {
   expect(stateOf("laptop")).toMatchObject({ state: "synced", remoteUpdatedAt: "2030-01-02T00:00:00.000Z" });
 });
 
-test("removing a broken device deletes its blob and ends the partial state", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("removing a broken device deletes its blob and ends the partial state", async () => {
   decryptFails.add("desktop");
   await sync.syncNow();
   await sync.removeRemoteSource("desktop");
@@ -189,7 +200,8 @@ test("removing a broken device deletes its blob and ends the partial state", asy
   expect(sync.getSyncState().status).toBe("success");
 });
 
-test("the launch sync records every other device", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("the launch sync records every other device", async () => {
   blobReply.desktop = () => status(500);
   await sync.syncOnLogin();
   expect(stateOf("laptop")?.state).toBe("synced");

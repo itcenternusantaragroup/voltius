@@ -16,6 +16,10 @@ export interface GistDevice {
 export interface GistManifest {
   schema: 1;
   salt: string; // hex, 16 bytes
+  /** The one vault this gist syncs. Absent on whole-state gists from before per-vault sync. */
+  vaultId?: string;
+  /** Display name, refreshed on every push, used to re-create the vault on a new device. */
+  vaultName?: string;
   devices: GistDevice[];
 }
 

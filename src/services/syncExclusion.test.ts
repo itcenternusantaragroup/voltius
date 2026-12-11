@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  foreignToVault,
+  restrictToVault,
   secretObjectId,
   filterEntityArrayJson,
   filterRemoteExcluded,
@@ -156,5 +158,35 @@ describe("filterRemoteExcluded: global proxy password", () => {
     );
     expect(merged.secrets["proxy_password:__global__"]).toBe("mine");
     expect(merged.secrets["proxy_password:h1"]).toBe("host");
+  });
+});
+
+describe("per-vault scoping", () => {
+  const FILES = ["connections.json", "synced_plugins.json"];
+  const payload = {
+    files: {
+      "connections.json": JSON.stringify([
+        { id: "a1", vault_id: "A" },
+        { id: "b1", vault_id: "B" },
+        { id: "a2", vault_id: "A", deleted_at: "2026-01-01" },
+      ]),
+      "synced_plugins.json": JSON.stringify([{ id: "plug" }]),
+      "settings.json": "{}",
+    },
+    secrets: { "password:a1": "pa", "password:b1": "pb", "plugin-pat": "tok" },
+    secret_clocks: { "password:a1": "t", "password:b1": "t", "password:a2": "t" },
+  };
+
+  it("foreignToVault names every row and secret owner outside the vault", () => {
+    expect(foreignToVault(payload, "A", FILES).sort()).toEqual(["b1", "plug"]);
+  });
+
+  it("restrictToVault keeps only the vault's rows (tombstones too) and their secrets", () => {
+    const out = restrictToVault(payload, "A", FILES);
+    expect(JSON.parse(out.files["connections.json"]).map((r: { id: string }) => r.id)).toEqual(["a1", "a2"]);
+    expect(JSON.parse(out.files["synced_plugins.json"])).toEqual([]);
+    expect(out.files["settings.json"]).toBeUndefined();
+    expect(out.secrets).toEqual({ "password:a1": "pa" });
+    expect(out.secret_clocks).toEqual({ "password:a1": "t", "password:a2": "t" });
   });
 });

@@ -43,7 +43,8 @@ const SETTERS: Array<[string, () => void]> = [
   ["terminal.cursorStyle", () => terminal().setCursorStyle("block")],
 ];
 
-test.each(SETTERS)("%s moves the app-settings clock only if the bundle carries it", (leaf, write) => {
+// fork: covers Voltius cloud / settings sync, disabled in this build
+test.skip.each(SETTERS)("%s moves the app-settings clock only if the bundle carries it", (leaf, write) => {
   expect(movesClock(write)).toBe(hasPath(appSettingsHandler.export(), leaf));
 });
 

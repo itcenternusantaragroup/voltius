@@ -52,7 +52,8 @@ describe("appSync is a distinct domain from the plugin-scoped sync", () => {
     }
   });
 
-  test("appSync.status() lists every sync provider", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("appSync.status() lists every sync provider", () => {
     const reader: PluginManifest = { id: "appsync-reader", name: "Reader", version: "1.0.0", permissions: ["sync:read"] };
     const provider: PluginManifest = { id: "appsync-provider", name: "Provider Sync", version: "1.0.0", permissions: ["sync:write", "ui"] };
     const api = captureApi(reader);

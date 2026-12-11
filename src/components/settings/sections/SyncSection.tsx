@@ -1,24 +1,16 @@
-import { useState } from "react";
 import { Icon } from "@iconify/react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Toggle } from "@/components/shared/Toggle";
-import { setSyncPaused, type SyncStatus } from "@/services/sync";
+import type { SyncStatus } from "@/services/sync";
 import { useSyncProviders } from "@/hooks/useSyncProviders";
 import { useSyncNow } from "@/hooks/useSyncProviderPanel";
-import { useAvailableSyncProviders } from "@/hooks/useAvailableSyncProviders";
-import { usePluginInstaller } from "@/components/settings/usePluginInstaller";
 import { runSyncProviderAction } from "@/services/syncProviderAction";
-import { VOLTIUS_PROVIDER_ID, type SyncProviderView } from "@/services/syncProviders";
-import { AvailableSyncProviderRow } from "@/components/shared/AvailableSyncProviderRow";
-import { useSyncPrefsStore, SYNC_OBJECT_TYPES, SYNC_SETTING_DOMAINS } from "@/stores/syncPrefsStore";
-import { setDomainSync, setKeySync } from "@/services/user-data/syncChoice";
-import { heldBackKeys } from "@/services/user-data/syncFilter";
-import { isDeviceScopedDefault } from "@/services/user-data/settingKeys";
+import type { SyncProviderView } from "@/services/syncProviders";
+import { useSyncPrefsStore, SYNC_OBJECT_TYPES, LOCAL_ONLY_SYNC_TYPES } from "@/stores/syncPrefsStore";
 import { ManagedNote, ManagedWhen } from "@/components/shared/ManagedNote";
-import { isEnforcedLock, usePolicyLock, usePolicyRefresh } from "@/stores/policyStore";
+import { usePolicyLock, usePolicyRefresh } from "@/stores/policyStore";
 import { SETTINGS_ROW_BUTTON, SettingsGroup } from "./shared";
-import { SyncDevicesGroup } from "./SyncDevicesGroup";
 import { setLocalSyncPaused, useLocalNetworkStatus } from "@/hooks/useLocalNetworkStatus";
 import { openPairDeviceDialog } from "@/stores/pairDeviceDialogStore";
 import { formatTime } from "@/utils/localeFormat";
@@ -87,70 +79,6 @@ function PluginProviderRow({ provider }: { provider: SyncProviderView }) {
   );
 }
 
-function VoltiusSyncGroup({ provider }: { provider: SyncProviderView }) {
-  const { t } = useTranslation();
-  const runAction = () => { if (provider.action) runSyncProviderAction(provider.action); };
-
-  if (provider.availability === "locked") {
-    return (
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <p className="text-sm font-medium text-(--t-text-primary)">{t("settings.sync.notConnected.title")}</p>
-          <p className="text-xs mt-0.5 text-(--t-text-dim)">{t("settings.sync.notConnected.sub")}</p>
-        </div>
-        <button
-          onClick={runAction}
-          className="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 bg-(--t-bg-input) text-(--t-text-primary)"
-        >
-          {t("settings.sync.notConnected.signIn")}
-        </button>
-      </div>
-    );
-  }
-
-  if (provider.availability === "needs_upgrade") {
-    return (
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <p className="text-sm font-medium text-(--t-text-primary)">{t("settings.sync.requiresPro.title")}</p>
-          <p className="text-xs mt-0.5 text-(--t-text-dim)">{t("settings.sync.requiresPro.sub")}</p>
-        </div>
-        {provider.action && (
-          <button
-            onClick={runAction}
-            className="text-xs px-2.5 py-1 rounded-md font-medium shrink-0 bg-(--t-accent) text-(--t-on-accent) hover:opacity-85 transition-opacity"
-          >
-            {t("settings.sync.requiresPro.upgrade")}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const paused = provider.availability === "paused";
-  return (
-    <>
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <div>
-          <p className="text-sm font-medium text-(--t-text-primary)">{t("settings.sync.active.title")}</p>
-          <p className="text-xs mt-0.5 text-(--t-text-dim)">
-            {paused ? t("settings.sync.active.paused") : syncStateLine(t, provider.state)}
-          </p>
-        </div>
-        <SyncNowButton provider={provider} />
-      </div>
-      <SyncToggleRow
-        domain="pause"
-        label={t("settings.sync.pause.label")}
-        sub={t("settings.sync.pause.sub")}
-        ariaLabel={t("settings.sync.pause.label")}
-        checked={paused}
-        onChange={setSyncPaused}
-      />
-    </>
-  );
-}
-
 function SyncToggleRow({ domain, policyKey, settingId, label, sub, ariaLabel, checked, onChange }: {
   /** Stable hook for tests and UI automation; also the handler key for settings rows. */
   domain: string;
@@ -175,62 +103,6 @@ function SyncToggleRow({ domain, policyKey, settingId, label, sub, ariaLabel, ch
         {lock.locked && <ManagedNote className="mt-1" teams={lock.teams} />}
       </div>
       <ManagedWhen locked={lock.locked} note={false}>{toggle}</ManagedWhen>
-    </div>
-  );
-}
-
-function HeldBackKeys({ domain }: { domain: string }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  // Subscribing to both maps is what re-renders this row when a key is held
-  // back from a settings page while this panel is mounted.
-  const overrides = useSyncPrefsStore((s) => s.settingSyncOverrides);
-  void useSyncPrefsStore((s) => s.syncSettingDomains);
-  usePolicyRefresh();
-  const keys = heldBackKeys(domain);
-  if (keys.length === 0) return null;
-
-  return (
-    <div className="px-4 py-2">
-      <button
-        data-testid={`held-back-${domain}`}
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="text-xs text-(--t-text-muted) hover:text-(--t-text-primary) transition-colors"
-      >
-        {t("settings.sync.heldBack.summary", { count: keys.length })}
-      </button>
-      {open && (
-        <ul className="mt-2 space-y-1">
-          {keys.map((k) => {
-            const managed = isEnforcedLock(k.id) || isEnforcedLock(`sync.settings.${k.id}`);
-            return (
-              <li key={k.id} data-testid={`held-${k.id}`} className="flex items-center justify-between gap-3">
-                <span className="text-xs text-(--t-text-dim)">
-                  {t(k.labelKey)}
-                  {" · "}
-                  {t(
-                    managed
-                      ? "common.policy.managed"
-                      : isDeviceScopedDefault(k.id, overrides ?? {})
-                        ? "settings.sync.heldBack.deviceDefault"
-                        : "settings.sync.heldBack.yourChoice",
-                  )}
-                </span>
-                {!managed && (
-                  <button
-                    data-testid={`resume-${k.id}`}
-                    onClick={() => setKeySync(k.id, true)}
-                    className="text-xs shrink-0 text-(--t-accent) hover:opacity-75 transition-opacity"
-                  >
-                    {t("settings.sync.heldBack.resume")}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </div>
   );
 }
@@ -288,44 +160,27 @@ function LocalNetworkGroup() {
 
 export default function SyncSection() {
   const { t } = useTranslation();
-  const { setSyncType, isTypeSynced, isDomainSynced } = useSyncPrefsStore();
+  const { setSyncType, isTypeSynced } = useSyncPrefsStore();
   usePolicyRefresh();
 
-  const providers = useSyncProviders().providers;
-  const voltiusProvider = providers.find((p) => p.id === VOLTIUS_PROVIDER_ID);
-  const pluginProviders = providers.filter((p) => p.id !== VOLTIUS_PROVIDER_ID);
-  const { available, appVersion } = useAvailableSyncProviders();
-  const installer = usePluginInstaller();
+  // Fork: the per-vault GitHub Gist plugin is the only provider. Voltius cloud and
+  // catalog providers (Cloudflare, S3, …) are gone, and every settings domain plus
+  // port forwards and plugins are local-only, so they have no toggle here.
+  const pluginProviders = useSyncProviders().providers;
 
   return (
     <div className="p-6 space-y-6">
-      <SettingsGroup title={t("settings.sync.voltiusCloud")} divided>
-        {voltiusProvider && <VoltiusSyncGroup provider={voltiusProvider} />}
-      </SettingsGroup>
-
-      {(voltiusProvider?.availability === "active" || voltiusProvider?.availability === "paused") && <SyncDevicesGroup />}
-
       <LocalNetworkGroup />
 
-      {pluginProviders.length + available.length > 0 && (
+      {pluginProviders.length > 0 && (
         <SettingsGroup title={t("settings.sync.providersTitle")} divided>
           {pluginProviders.map((provider) => <PluginProviderRow key={provider.id} provider={provider} />)}
-          {available.map((plugin) => (
-            <AvailableSyncProviderRow
-              key={plugin.id}
-              plugin={plugin}
-              appVersion={appVersion}
-              busy={installer.busy.has(plugin.id)}
-              onInstall={() => installer.startInstall(plugin)}
-            />
-          ))}
         </SettingsGroup>
       )}
-      {installer.modal}
 
       <div>
         <SettingsGroup title={t("settings.sync.prefsTitle")} divided>
-          {SYNC_OBJECT_TYPES.map(({ id }) => (
+          {SYNC_OBJECT_TYPES.filter(({ id }) => !LOCAL_ONLY_SYNC_TYPES.has(id)).map(({ id }) => (
             <SyncToggleRow
               key={id}
               domain={id}
@@ -341,26 +196,6 @@ export default function SyncSection() {
         <p className="text-xs mt-2 px-1 text-(--t-text-muted)">
           {t("settings.sync.prefsFooter")}
         </p>
-      </div>
-
-      <div>
-        <SettingsGroup title={t("settings.sync.settingsTitle")} divided>
-          {SYNC_SETTING_DOMAINS.map(({ id }) => (
-            <div key={id}>
-              <SyncToggleRow
-                domain={id}
-                policyKey={`sync.domains.${id}`}
-                settingId={`sync.domain.${id}`}
-                label={t(`settings.sync.settingDomain.${id}.label`)}
-                sub={t(`settings.sync.settingDomain.${id}.sub`)}
-                checked={isDomainSynced(id)}
-                onChange={(v) => setDomainSync(id, v)}
-              />
-              <HeldBackKeys domain={id} />
-            </div>
-          ))}
-        </SettingsGroup>
-        <p className="text-xs mt-2 px-1 text-(--t-text-muted)">{t("settings.sync.settingsFooter")}</p>
       </div>
     </div>
   );

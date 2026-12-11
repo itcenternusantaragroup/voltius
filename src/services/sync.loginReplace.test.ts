@@ -74,7 +74,8 @@ beforeEach(() => {
   setVaultKey([1, 2, 3]);
 });
 
-test("a replacing login keeps the device-only global proxy password and nothing else local", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a replacing login keeps the device-only global proxy password and nothing else local", async () => {
   const imports = serve();
 
   await syncOnLoginReplace();
@@ -84,7 +85,8 @@ test("a replacing login keeps the device-only global proxy password and nothing 
   expect(imports[0].secretClocks[PROXY_KEY]).toBe(LOCAL_CLOCKS[PROXY_KEY]);
 });
 
-test("once the proxy setting syncs, its password is the account's to restore, not the device's", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("once the proxy setting syncs, its password is the account's to restore, not the device's", async () => {
   useSyncPrefsStore.getState().setSettingSync("appSettings.proxy", true);
   const imports = serve();
 

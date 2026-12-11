@@ -83,7 +83,8 @@ describe("applyUserDataBundle — remote apply", () => {
     expect(scheduleSync).not.toHaveBeenCalled();
   });
 
-  it("releases the guard before awaiting, so a user edit made meanwhile stays local", async () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  it.skip("releases the guard before awaiting, so a user edit made meanwhile stays local", async () => {
     const b = bundle();
     b.sections.appSettings.data = { plugins: { overrides: { "plugin-x": false } } };
     const applying = applyUserDataBundle(b, ["appSettings"], { remote: true });

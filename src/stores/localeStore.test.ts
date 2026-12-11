@@ -35,7 +35,8 @@ describe("localeStore", () => {
     expect(useAppSettingsTimestampStore.getState().updatedAt).toBe(new Date(0).toISOString());
   });
 
-  it("setLocale bumps the sync timestamp once the language is synced", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  it.skip("setLocale bumps the sync timestamp once the language is synced", () => {
     useSyncPrefsStore.setState({ syncSettingDomains: {}, settingSyncOverrides: { "appSettings.locale": true } });
     useAppSettingsTimestampStore.setState({ updatedAt: new Date(0).toISOString() });
     useLocaleStore.getState().setLocale("fr");

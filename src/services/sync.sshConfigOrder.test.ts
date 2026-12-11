@@ -70,13 +70,15 @@ beforeEach(() => {
   setVaultKey([1, 2, 3]);
 });
 
-test("a pull applies the remote ~/.ssh/config state after importing the hosts it names", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a pull applies the remote ~/.ssh/config state after importing the hosts it names", async () => {
   const calls = serve();
   await syncNow();
   appliedAfterImport(calls);
 });
 
-test("a replacing login applies the remote ~/.ssh/config state after importing the hosts it names", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a replacing login applies the remote ~/.ssh/config state after importing the hosts it names", async () => {
   const calls = serve();
   await syncOnLoginReplace();
   appliedAfterImport(calls);

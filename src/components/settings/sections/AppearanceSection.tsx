@@ -18,7 +18,7 @@ import { ManagedWhen } from "@/components/shared/ManagedNote";
 import { Setting, SettingMark } from "@/components/settings/Setting";
 import { useSettingState } from "@/components/settings/registry/useSettingState";
 import { useLocationFields } from "@/hooks/useLocationFields";
-import { SETTINGS_SURFACE, SettingRow, SyncKeyButton } from "./shared";
+import { SETTINGS_SURFACE, SettingRow } from "./shared";
 import { saveTextFile } from "@/services/saveFile";
 import { formatTime, HOUR_MINUTE } from "@/utils/localeFormat";
 import { useIsMobile } from "@/utils/platform";
@@ -151,7 +151,6 @@ export default function AppearanceSection() {
                       <input type="number" step="0.0001" placeholder={t("settings.appearance.automation.latitude")} value={loc.latText} onChange={(e) => loc.setLat(e.target.value)} className="w-28 px-2 py-1 rounded-md text-sm bg-(--t-bg-input) border border-(--t-border) text-(--t-text-primary) outline-none" />
                       <input type="number" step="0.0001" placeholder={t("settings.appearance.automation.longitude")} value={loc.lngText} onChange={(e) => loc.setLng(e.target.value)} className="w-28 px-2 py-1 rounded-md text-sm bg-(--t-bg-input) border border-(--t-border) text-(--t-text-primary) outline-none" />
                     </ManagedWhen>
-                    {!loc.locked && <SyncKeyButton path="themes.location" />}
                   </div>
                   <span className="text-xs text-(--t-text-dim)">
                     {sun ? t("settings.appearance.automation.sunToday", { sunrise: fmt(sun.sunrise), sunset: fmt(sun.sunset) }) : t("settings.appearance.automation.locationNeeded")}

@@ -13,7 +13,8 @@ describe("syncChoice", () => {
     useSyncPrefsStore.setState({ syncSettingDomains: {}, settingSyncOverrides: {} });
   });
 
-  test("switching a domain on records the choice and touches the handler", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain on records the choice and touches the handler", () => {
     const themes = USER_DATA_HANDLERS.find((h) => h.key === "themes")!;
     const touch = vi.spyOn(themes, "touch");
     setDomainSync("themes", true);

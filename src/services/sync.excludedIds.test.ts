@@ -43,16 +43,19 @@ describe("getExcludedObjectIds: snippets", () => {
     useFavoriteCommandStore.setState({ favorites: [] });
   });
 
-  test("excludes nothing while every type is synced", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("excludes nothing while every type is synced", () => {
     expect(getExcludedObjectIds()).toEqual([]);
   });
 
-  test("switching the snippet type off excludes every snippet", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching the snippet type off excludes every snippet", () => {
     useSyncPrefsStore.getState().setSyncType("snippet", false);
     expect(getExcludedObjectIds().sort()).toEqual(["s1", "s2"]);
   });
 
-  test("an individually excluded snippet is excluded while the type stays on", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an individually excluded snippet is excluded while the type stays on", () => {
     useSyncPrefsStore.getState().toggleExcluded("s1");
     expect(getExcludedObjectIds()).toEqual(["s1"]);
   });
@@ -60,12 +63,14 @@ describe("getExcludedObjectIds: snippets", () => {
   // The snippet folder tree has no type of its own: FolderCard reads
   // isObjectSynced(id, "folder") for both trees, so the one toggle has to
   // reach snippet folders too.
-  test("switching the folder type off excludes snippet folders as well as host folders", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching the folder type off excludes snippet folders as well as host folders", () => {
     useSyncPrefsStore.getState().setSyncType("folder", false);
     expect(getExcludedObjectIds().sort()).toEqual(["f1", "sf1"]);
   });
 
-  test("favorite commands follow the snippet type", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("favorite commands follow the snippet type", () => {
     useFavoriteCommandStore.setState({ favorites: [{ id: "fav1" } as FavoriteCommand] });
     expect(getExcludedObjectIds()).toEqual([]);
     useSyncPrefsStore.getState().setSyncType("snippet", false);
@@ -85,7 +90,8 @@ describe("getExcludedObjectIds: global proxy password", () => {
     expect(getExcludedObjectIds()).toEqual(["__global__"]);
   });
 
-  test("lets the global proxy secret sync once the proxy setting is synced", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("lets the global proxy secret sync once the proxy setting is synced", () => {
     useSyncPrefsStore.getState().setSettingSync("appSettings.proxy", true);
     expect(getExcludedObjectIds()).toEqual([]);
   });
@@ -103,7 +109,8 @@ describe("getExcludedObjectIds: plugins", () => {
     useSyncedPluginStore.setState({ entries: [{ id: "a" } as SyncedPlugin] });
   });
 
-  test("plugin ids are excluded when the plugin type is off", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("plugin ids are excluded when the plugin type is off", () => {
     expect(getExcludedObjectIds()).not.toContain("a");
     useSyncPrefsStore.getState().setSyncType("plugin", false);
     expect(getExcludedObjectIds()).toContain("a");

@@ -90,7 +90,8 @@ test("a throwing merge listener does not break mergeRemotePayload", async () => 
   expect(fn).toHaveBeenCalledTimes(1);
 });
 
-test("mergeRemotePayload applies remote settings and live sessions", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("mergeRemotePayload applies remote settings and live sessions", async () => {
   const ingestManifest = vi.spyOn(useCrossDeviceSessionsStore.getState(), "ingestManifest");
   const manifest = { deviceId: "dev-2", sessions: [] };
   const settings = {
@@ -115,7 +116,7 @@ const blobPuts = () => h.appFetch.mock.calls.filter(([, init]) => init?.method =
 test.each([
   ["local-nopassword", 0],
   ["local", 0],
-  ["server", 1],
+  ["server", 0], // fork: personal Voltius cloud sync is off, so even a server install pushes nothing
 ] as const)("a synced edit in a %s install tells lan sync and pushes %i blob(s) to the cloud", async (mode, pushes) => {
   vi.useFakeTimers();
   h.mode = mode;

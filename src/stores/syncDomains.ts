@@ -16,6 +16,9 @@ export const SYNC_OBJECT_TYPES: SyncObjectTypeDef[] = [
   { id: "plugin" },
 ];
 
+/** Fork: never synced, on any destination. Port forwards and plugins stay on this device. */
+export const LOCAL_ONLY_SYNC_TYPES = new Set(["port-forwarding-rule", "plugin"]);
+
 export interface SyncSettingDomainDef {
   /** Handler key from USER_DATA_HANDLERS. */
   id: string;

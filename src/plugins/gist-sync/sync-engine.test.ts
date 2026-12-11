@@ -18,19 +18,31 @@ const engine = await import("./sync-engine");
 
 function makeApi(active = true) {
   const store = new Map<string, unknown>([
-    ["registeredGists", [{ id: "g1", addedAt: "2026-01-01T00:00:00Z" }]],
-    ["importSourceId", "g1"],
-    ["exportDestinationIds", ["g1"]],
+    ["vaultGists", { personal: "g1" }],
     ["deviceId", "dev-1"],
   ]);
+  const vaults = [{ id: "personal", name: "Personal", team: false }];
+  const secrets = new Map<string, string>([["pat:personal", "pat-token"], ["pat:work", "work-token"]]);
   const api = {
-    vault: { get: vi.fn(async (k: string) => (k === "pat" ? "pat-token" : null)) },
+    vault: {
+      get: vi.fn(async (k: string) => secrets.get(k) ?? null),
+      set: vi.fn(async (k: string, v: string) => void secrets.set(k, v)),
+      delete: vi.fn(async (k: string) => void secrets.delete(k)),
+    },
     storage: {
       get: vi.fn(async (k: string) => store.get(k) ?? null),
       set: vi.fn(async (k: string, v: unknown) => void store.set(k, v)),
       delete: vi.fn(async () => {}),
     },
     ui: { publishState: vi.fn() },
+    vaults: {
+      list: vi.fn(() => vaults),
+      create: vi.fn((name: string, opts?: { id?: string }) => {
+        const v = { id: opts?.id ?? "new", name, team: false };
+        vaults.push(v);
+        return v;
+      }),
+    },
     crypto: { deriveKey: vi.fn(async () => "a".repeat(64)) },
     sync: { exportState: vi.fn(async () => "blob"), importStates: vi.fn(async () => {}) },
     http: {},
@@ -38,10 +50,10 @@ function makeApi(active = true) {
     i18n: createI18nAPI(messages),
     isActive: () => active,
   } as unknown as PluginAPI;
-  return { api };
+  return { api, store };
 }
 
-const manifest = { schema: 1, salt: "00", devices: [] };
+const manifest = { schema: 1, salt: "00", vaultId: "personal", devices: [] };
 
 afterEach(() => engine.stopPoll());
 
@@ -66,7 +78,7 @@ describe("gist-sync engine notifications", () => {
     getManifest.mockRejectedValue(new Error("boom"));
     for (let i = 0; i < 4; i++) await engine.syncNow();
 
-    expect(engine.getGistSyncState()).toMatchObject({ status: "error", error: "boom" });
+    expect(engine.getGistSyncState()).toMatchObject({ status: "error", error: "Personal: boom" });
     expect(api.notifications.toast).not.toHaveBeenCalled();
     expect(api.notifications.banner).not.toHaveBeenCalled();
   });
@@ -93,7 +105,7 @@ describe("gist-sync engine notifications", () => {
     getManifest.mockRejectedValue(new GistApiError(401, "Bad credentials"));
     await engine.syncNow();
 
-    expect(engine.getGistSyncState()).toMatchObject({ status: "error", error: "GitHub PAT is invalid or expired" });
+    expect(engine.getGistSyncState()).toMatchObject({ status: "error", error: "Personal: GitHub PAT is invalid or expired" });
     expect(api.notifications.banner).not.toHaveBeenCalled();
     expect(api.notifications.toast).not.toHaveBeenCalled();
   });
@@ -131,6 +143,7 @@ describe("gist-sync pull", () => {
     getManifest.mockResolvedValue({
       schema: 1,
       salt: "00",
+      vaultId: "personal",
       devices: [
         { id: "bad", pushedAt: "2030-01-01T00:00:00Z" },
         { id: "good", pushedAt: "2030-01-01T00:00:00Z" },
@@ -147,5 +160,71 @@ describe("gist-sync pull", () => {
     await engine.pull();
 
     expect(vi.mocked(getDeviceBlobs).mock.calls[1][3]).toEqual(["bad"]);
+  });
+});
+
+describe("gist-sync vault isolation", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("each vault syncs with its own token, and only its own vault's data", async () => {
+    const { api, store } = makeApi();
+    store.set("vaultGists", { personal: "g1", work: "g2" });
+    vi.mocked(api.vaults.list).mockReturnValue([
+      { id: "personal", name: "Personal", team: false },
+      { id: "work", name: "Work", team: false },
+    ]);
+    engine.init(api);
+    getManifest.mockImplementation(async (_h: unknown, _p: unknown, gistId: string) => ({
+      schema: 1, salt: "00", vaultId: gistId === "g1" ? "personal" : "work",
+      devices: [{ id: "other", pushedAt: `t-${gistId}` }],
+    }));
+    const { getDeviceBlobs } = await import("./gist-api");
+    vi.mocked(getDeviceBlobs).mockImplementation(async (_h, _p, gistId) => [{ deviceId: "other", blob: `blob-${gistId}` }]);
+    vi.mocked(api.sync.importStates).mockResolvedValue({ unreadable: [] });
+
+    await engine.syncNow();
+
+    expect(getManifest.mock.calls.map((c) => [c[1], c[2]])).toContainEqual(["pat-token", "g1"]);
+    expect(getManifest.mock.calls.map((c) => [c[1], c[2]])).toContainEqual(["work-token", "g2"]);
+    expect(getManifest.mock.calls.some((c) => c[1] === "pat-token" && c[2] === "g2")).toBe(false);
+    expect(vi.mocked(api.sync.exportState).mock.calls.map((c) => c[2]?.vaultId)).toEqual(["personal", "work"]);
+    expect(vi.mocked(api.sync.importStates).mock.calls.map((c) => [c[1][0], c[2]?.vaultId])).toEqual([
+      ["blob-g1", "personal"],
+      ["blob-g2", "work"],
+    ]);
+  });
+
+  test("a gist whose manifest names another vault is refused, never written or read", async () => {
+    const { api } = makeApi();
+    engine.init(api);
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "work", devices: [] });
+
+    await engine.syncNow();
+
+    expect(engine.getGistSyncState().error).toMatch(/different vault/);
+    expect(api.sync.exportState).not.toHaveBeenCalled();
+    expect(api.sync.importStates).not.toHaveBeenCalled();
+  });
+
+  test("linking a gist binds it to the vault its manifest names, with that vault's own token", async () => {
+    const { api, store } = makeApi();
+    store.set("vaultGists", {});
+    engine.init(api);
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "vault-b", vaultName: "B", devices: [] });
+
+    await expect(engine.linkExistingGist("token-b", "", "gB")).resolves.toBe("vault-b");
+    expect(api.vaults.create).toHaveBeenCalledWith("B", { id: "vault-b" });
+    expect(store.get("vaultGists")).toEqual({ "vault-b": "gB" });
+    expect(await engine.getVaultCredentials("vault-b")).toEqual({ pat: "token-b", passphrase: null });
+  });
+
+  test("a vault already bound to one gist cannot be bound to another, nor can a whole-state gist be linked", async () => {
+    const { api } = makeApi();
+    engine.init(api);
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "personal", devices: [] });
+    await expect(engine.linkExistingGist("pat", "", "g-other")).rejects.toThrow(/already syncs/);
+
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", devices: [] });
+    await expect(engine.linkExistingGist("pat", "", "g-legacy")).rejects.toThrow(/older version/);
   });
 });

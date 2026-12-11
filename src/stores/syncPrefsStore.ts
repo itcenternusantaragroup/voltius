@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { domainOf, settingKey } from "@/services/user-data/settingKeys";
 import { isLocked, lockedBool } from "./policyStore";
-import { SYNC_SETTING_DOMAINS } from "./syncDomains";
+import { LOCAL_ONLY_SYNC_TYPES, SYNC_SETTING_DOMAINS } from "./syncDomains";
 import { whenWritable } from "@/services/previewGuard";
 
 export * from "./syncDomains";
@@ -63,7 +63,8 @@ export const useSyncPrefsStore = create<SyncPrefsStore>()(
 
       isExcluded: (id) => get().excludedIds.includes(id),
 
-      isTypeSynced: (typeId) => lockedBool(`sync.types.${typeId}`) ?? get().syncTypes[typeId] ?? true,
+      isTypeSynced: (typeId) =>
+        !LOCAL_ONLY_SYNC_TYPES.has(typeId) && (lockedBool(`sync.types.${typeId}`) ?? get().syncTypes[typeId] ?? true),
 
       isObjectSynced: (id, typeId) => {
         const s = get();
@@ -75,10 +76,9 @@ export const useSyncPrefsStore = create<SyncPrefsStore>()(
         !isLocked(`sync.domains.${id}`) &&
         set((s) => ({ syncSettingDomains: { ...s.syncSettingDomains, [id]: v } })),
 
-      isDomainSynced: (id) => {
-        if (!TOGGLEABLE_DOMAINS.has(id)) return true;
-        return lockedBool(`sync.domains.${id}`) ?? get().syncSettingDomains[id] ?? true;
-      },
+      // Fork: every settings domain (themes, interface, shortcuts, app settings, recent
+      // people, SFTP pairs) is local-only for good; untoggleable ones keep syncing.
+      isDomainSynced: (id) => !TOGGLEABLE_DOMAINS.has(id),
 
       // Not folded into setSyncType/setSyncSettingDomain: a computed-key
       // generic setter needs an `as Pick<SyncPrefsStore, K>` cast, which

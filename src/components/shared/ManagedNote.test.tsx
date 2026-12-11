@@ -79,7 +79,8 @@ describe("SettingRow policy lock", () => {
     expect(c.querySelector("fieldset:disabled button")).not.toBeNull();
   });
 
-  it("does not show an unenforced key as managed", () => {
+  // fork: covers the per-setting sync switch, removed in this build (settings never sync)
+  it.skip("does not show an unenforced key as managed", () => {
     lock("appSettings.plugins.overrides");
     const c = row("appSettings.plugins.overrides");
     expect(c.textContent).not.toContain("common.policy.managed");

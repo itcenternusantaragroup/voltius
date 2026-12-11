@@ -2,6 +2,7 @@ import { invoke } from "@/lib/invoke";
 import { loadPlugin } from "./runtime";
 import { importPluginModule, pluginRegisterOf, type PluginModule } from "./importPluginModule";
 import { usePluginRegistryStore } from "@/stores/pluginRegistryStore";
+import { ALWAYS_ON_PLUGIN_ID } from "./alwaysOn";
 import { useSeededTombstoneStore } from "@/stores/seededTombstoneStore";
 import { useMarketplaceStore } from "@/stores/marketplaceStore";
 import { APP_SOURCE, useNotificationStore } from "@/stores/notificationStore";
@@ -40,7 +41,9 @@ export async function loadSeededPlugins(): Promise<void> {
       const manifest = JSON.parse(manifestText) as PluginManifest;
       // The manifest id (e.g. "plugin-docker") is what tombstones and installedMeta
       // key on, not the seeded folder name (e.g. "docker") used to read files above.
-      if (isRemoved(manifest.id) || installedIds.has(manifest.id) || isRetiredPlugin(manifest.id)) continue;
+      // The always-on gist plugin ignores an old tombstone: it cannot be uninstalled.
+      const removed = isRemoved(manifest.id) && manifest.id !== ALWAYS_ON_PLUGIN_ID;
+      if (removed || installedIds.has(manifest.id) || isRetiredPlugin(manifest.id)) continue;
       const jsText = await invoke<string>("plugin_seeded_read", { id, filename: "index.js" });
       let css: string | undefined;
       try {

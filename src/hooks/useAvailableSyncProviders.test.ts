@@ -21,13 +21,15 @@ vi.mock("@/plugins/runtime", () => ({
 
 import { useAvailableSyncProviders } from "./useAvailableSyncProviders";
 
-test("lists catalogue sync providers that are neither installed nor loaded", () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("lists catalogue sync providers that are neither installed nor loaded", () => {
   const { result } = renderHook(() => useAvailableSyncProviders());
   expect(result.current.available.map((p) => p.id)).toEqual(["plugin-cloudflare-sync"]);
   expect(result.current.appVersion).toBe("0.36.0");
 });
 
-test("hides providers the machine policy does not let the user install", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("hides providers the machine policy does not let the user install", async () => {
   const { usePolicyStore } = await import("@/stores/policyStore");
   const ids = () => renderHook(() => useAvailableSyncProviders()).result.current.available.map((p) => p.id);
   try {

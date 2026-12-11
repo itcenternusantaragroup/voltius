@@ -20,7 +20,7 @@ interface VaultContents {
 export interface VaultPorts {
   vaults: {
     list(): VaultRecord[];
-    add(name: string): VaultRecord;
+    add(name: string, id?: string): VaultRecord;
     rename(id: string, name: string): void;
     remove(id: string): void;
   };
@@ -87,10 +87,10 @@ export function createVaultsAPI(ports: VaultPorts) {
   return {
     list: (): PluginVault[] => ports.vaults.list().map(project),
 
-    create: (name: string): PluginVault => {
+    create: (name: string, opts?: { id?: string }): PluginVault => {
       const trimmed = name.trim();
       if (!trimmed) throw new Error("A vault name cannot be empty");
-      return project(ports.vaults.add(trimmed));
+      return project(ports.vaults.add(trimmed, opts?.id));
     },
 
     rename: (id: string, name: string): void => {

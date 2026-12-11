@@ -156,7 +156,7 @@ describe("delete", () => {
 describe("create", () => {
   test("creates and returns the new vault", () => {
     const v = api().create("Fresh");
-    expect(ports.vaults.add).toHaveBeenCalledWith("Fresh");
+    expect(ports.vaults.add).toHaveBeenCalledWith("Fresh", undefined);
     expect(v).toEqual({ id: "v-new", name: "Fresh", team: false });
   });
 

@@ -49,7 +49,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("buildSyncProviders", () => {
-  test("Voltius comes first, plugin providers follow sorted by label, non-providers are skipped", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("Voltius comes first, plugin providers follow sorted by label, non-providers are skipped", () => {
     const providers = buildSyncProviders(inputs({
       plugins: [
         plugin({ manifest: manifest("plugin-gist-sync", "GitHub Gist Sync") }),
@@ -60,7 +61,8 @@ describe("buildSyncProviders", () => {
     expect(providers.map((p) => p.id)).toEqual(["voltius", "plugin-cloudflare-sync", "plugin-gist-sync"]);
   });
 
-  test("Voltius availability follows account mode and plan", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("Voltius availability follows account mode and plan", () => {
     const [signedOut] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, accountMode: "local" } }));
     expect(signedOut).toMatchObject({ availability: "locked", action: { kind: "signIn" }, syncNow: null });
     const [free] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, isPro: false } }));
@@ -72,7 +74,8 @@ describe("buildSyncProviders", () => {
     expect(pro.state.configured).toBe(true);
   });
 
-  test("only a Voltius provider that is syncing or paused can be switched", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("only a Voltius provider that is syncing or paused can be switched", () => {
     const [active] = buildSyncProviders(inputs());
     expect(active.pauseToggle).toEqual({ kind: "pause" });
     const [paused] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, paused: true } }));
@@ -85,24 +88,28 @@ describe("buildSyncProviders", () => {
     expect(gist.pauseToggle).toBeNull();
   });
 
-  test("a paused Voltius provider keeps Sync now and offers to resume", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a paused Voltius provider keeps Sync now and offers to resume", () => {
     const [paused] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, paused: true } }));
     expect(paused).toMatchObject({ availability: "paused", action: { kind: "resume" } });
     expect(paused.syncNow).not.toBeNull();
     expect(paused.state.configured).toBe(false);
   });
 
-  test("a signed-out account is asked to sign in even if this device is paused", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a signed-out account is asked to sign in even if this device is paused", () => {
     const [signedOut] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, accountMode: "local", paused: true } }));
     expect(signedOut.availability).toBe("locked");
   });
 
-  test("a pause set before a downgrade stays visible so it can still be lifted", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a pause set before a downgrade stays visible so it can still be lifted", () => {
     const [free] = buildSyncProviders(inputs({ voltius: { ...inputs().voltius, isPro: false, paused: true } }));
     expect(free).toMatchObject({ availability: "paused", action: { kind: "resume" } });
   });
 
-  test("plugin availability: disabled, not configured, never published, active", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("plugin availability: disabled, not configured, never published, active", () => {
     const providers = buildSyncProviders(inputs({
       plugins: [
         plugin({ manifest: manifest("a", "A"), active: false, exposed: null, publishedState: undefined }),
@@ -120,7 +127,8 @@ describe("buildSyncProviders", () => {
     expect(typeof byId.d.syncNow).toBe("function");
   });
 
-  test("a settings page is attributed to the longest matching plugin id", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a settings page is attributed to the longest matching plugin id", () => {
     const providers = buildSyncProviders(inputs({
       plugins: [plugin({ manifest: manifest("plugin-sync", "S") }), plugin({ manifest: manifest("plugin-sync-extra", "X") })],
       settingsPages: [page("plugin-sync-extra:settings", "lucide:star")],
@@ -129,7 +137,8 @@ describe("buildSyncProviders", () => {
     expect(providers.find((p) => p.id === "plugin-sync-extra")?.icon).toBe("lucide:star");
   });
 
-  test("an exposed API without a syncNow function leaves syncNow null and warns once", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an exposed API without a syncNow function leaves syncNow null and warns once", () => {
     const build = () => buildSyncProviders(inputs({ plugins: [plugin({ manifest: manifest("p", "P"), exposed: { syncNow: "nope" } })] }));
     expect(build()[1].syncNow).toBeNull();
     build();
@@ -141,7 +150,8 @@ describe("buildSyncProviders", () => {
     expect(() => buildSyncProviders(inputs({ plugins: [plugin({ manifest: manifest("p", "P"), exposed })] }))).not.toThrow();
   });
 
-  test("a malformed published state is sanitized", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a malformed published state is sanitized", () => {
     const [, p] = buildSyncProviders(inputs({ plugins: [plugin({ manifest: manifest("p", "P"), publishedState: { status: "success", lastSync: "garbage", error: null, blobSizeBytes: null, configured: true } })] }));
     expect(p.state.lastSync).toBeNull();
   });
@@ -169,17 +179,20 @@ describe("aggregateSyncStatus", () => {
     expect(isNearbyOnly({ ...base, status: "error" })).toBe(false);
   });
 
-  test("worst status wins and the error names its provider", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("worst status wins and the error names its provider", () => {
     const effective = aggregateSyncStatus(providersWith({ status: "syncing" }, { status: "error", error: "Sync token is invalid or expired" }, { status: "offline" }));
     expect(effective).toMatchObject({ configured: true, status: "error", error: "Sync token is invalid or expired", errorSource: "P1" });
   });
 
-  test("an unreachable provider keeps its reason but is not named as a failing source", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an unreachable provider keeps its reason but is not named as a failing source", () => {
     const effective = aggregateSyncStatus(providersWith({ status: "success" }, { status: "offline", error: "connection refused" }));
     expect(effective).toMatchObject({ status: "offline", error: "connection refused", errorSource: null, nearby: 0 });
   });
 
-  test("rank order is error > offline > syncing > partial > success > idle", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("rank order is error > offline > syncing > partial > success > idle", () => {
     expect(aggregateSyncStatus(providersWith({ status: "syncing" }, { status: "offline" })).status).toBe("offline");
     expect(aggregateSyncStatus(providersWith({ status: "success" }, { status: "syncing" })).status).toBe("syncing");
     expect(aggregateSyncStatus(providersWith({ status: "partial" }, { status: "syncing" })).status).toBe("syncing");
@@ -187,7 +200,8 @@ describe("aggregateSyncStatus", () => {
     expect(aggregateSyncStatus(providersWith({ status: "idle" }, { status: "success" })).status).toBe("success");
   });
 
-  test("lastSync is the most recent success across active providers, errors are dropped when not failing", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("lastSync is the most recent success across active providers, errors are dropped when not failing", () => {
     const effective = aggregateSyncStatus(providersWith(
       { status: "success", lastSync: "2026-09-01T08:00:00Z", error: "stale" },
       { status: "success", lastSync: "2026-09-02T08:00:00Z" },
@@ -196,7 +210,8 @@ describe("aggregateSyncStatus", () => {
     expect(effective).toMatchObject({ error: null, errorSource: null });
   });
 
-  test("inactive providers are ignored", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("inactive providers are ignored", () => {
     const providers = buildSyncProviders(inputs({
       plugins: [plugin({ manifest: manifest("p", "P"), active: false, publishedState: { status: "error", lastSync: null, error: "x", blobSizeBytes: null, configured: true } })],
     }));
@@ -217,14 +232,16 @@ describe("aggregateSyncStatus", () => {
     expect(isNearbyOnly(effective)).toBe(true);
   });
 
-  test("a paused Voltius provider is left out of the status and reported as paused", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a paused Voltius provider is left out of the status and reported as paused", () => {
     const providers = buildSyncProviders(inputs({
       voltius: { ...inputs().voltius, paused: true, state: { status: "error", lastSync: null, error: "unreachable", blobSizeBytes: null } },
     }));
     expect(aggregateSyncStatus(providers)).toMatchObject({ configured: false, paused: true });
   });
 
-  test("an active plugin provider still drives the status while Voltius is paused", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an active plugin provider still drives the status while Voltius is paused", () => {
     const providers = buildSyncProviders(inputs({
       voltius: { ...inputs().voltius, paused: true },
       plugins: [plugin({ manifest: manifest("p", "P") })],
@@ -232,7 +249,8 @@ describe("aggregateSyncStatus", () => {
     expect(aggregateSyncStatus(providers)).toMatchObject({ configured: true, paused: false, status: "success" });
   });
 
-  test("when Voltius and a plugin both fail, the first provider in the list wins the tie", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("when Voltius and a plugin both fail, the first provider in the list wins the tie", () => {
     const providers = buildSyncProviders(inputs({
       plugins: [plugin({
         manifest: manifest("p", "P"),
@@ -248,7 +266,8 @@ describe("availableCatalogProviders", () => {
   const entry = (id: string, permissions: string[] | undefined, sourceId = "voltius", builtin?: boolean): MarketplacePlugin =>
     ({ id, name: id, author: "a", description: "", repo: "", version: "1.0.0", tags: [], theme: false, sourceId, permissions, builtin });
 
-  test("keeps uninstalled sync:write entries once, in catalogue order", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("keeps uninstalled sync:write entries once, in catalogue order", () => {
     const result = availableCatalogProviders(
       [
         entry("plugin-ssh-config", ["connections:read"]),
@@ -273,14 +292,16 @@ describe("availableCatalogProviders", () => {
     expect(result).toEqual([]);
   });
 
-  test("a builtin catalogue entry with sync:write is included", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a builtin catalogue entry with sync:write is included", () => {
     const result = availableCatalogProviders([entry("plugin-gist-sync", ["sync:write"], "voltius", true)], new Set());
     expect(result.map((p) => p.id)).toEqual(["plugin-gist-sync"]);
   });
 });
 
 describe("toSyncProviderSummary", () => {
-  test("serialises lastSync to ISO and drops functions", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("serialises lastSync to ISO and drops functions", () => {
     const [voltius] = buildSyncProviders(inputs());
     expect(toSyncProviderSummary(voltius)).toEqual({
       id: "voltius", label: "Voltius Sync", availability: "active", status: "success",

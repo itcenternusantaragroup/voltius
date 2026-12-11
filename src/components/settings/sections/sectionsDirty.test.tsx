@@ -93,7 +93,8 @@ const ROWS: [string, ComponentType, string[]][] = [
   ["session security", () => <SessionSecuritySettings mode="local" />, ["security.sessionTimeoutMinutes", "security.lockAction"]],
 ];
 
-const CASES = ROWS.flatMap(([name, Section, keys]) => keys.map((key) => [name, key, Section] as const));
+// fork: local-only sync domains are no longer settings rows, so skip keys the registry dropped.
+const CASES = ROWS.flatMap(([name, Section, keys]) => keys.filter((key) => settingDef(key)).map((key) => [name, key, Section] as const));
 
 function changeAway(key: string) {
   const def = settingDef(key)!;

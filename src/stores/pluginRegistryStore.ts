@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@/lib/invoke";
 import { touchAppSetting } from "./appSettingsTimestampStore";
 import { adminDefault, lockedBool, lockedList, usePolicyRefresh } from "./policyStore";
+import { ALWAYS_ON_PLUGIN_ID } from "@/plugins/alwaysOn";
 
 type Overrides = Record<string, boolean>;
 
@@ -20,7 +21,7 @@ export const PLUGIN_LIST_KEYS = ["plugins.disabled", "plugins.enabled"] as const
 const listed = (key: (typeof PLUGIN_LIST_KEYS)[number] | "plugins.install", id: string): boolean =>
   !!lockedList(key)?.includes(id);
 
-export const installLocked = (id: string): boolean => listed("plugins.install", id);
+export const installLocked = (id: string): boolean => id === ALWAYS_ON_PLUGIN_ID || listed("plugins.install", id);
 
 export const stringList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
@@ -41,6 +42,7 @@ export function useInstallPolicy(): typeof installAllowed {
 }
 
 export function pluginLock(id: string): boolean | null {
+  if (id === ALWAYS_ON_PLUGIN_ID) return true;
   if (listed("plugins.disabled", id)) return false;
   return listed("plugins.enabled", id) ? true : null;
 }

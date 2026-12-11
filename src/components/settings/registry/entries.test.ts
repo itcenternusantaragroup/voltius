@@ -27,7 +27,8 @@ describe("settingsManifest", () => {
     }
   });
 
-  test("génère une entrée booléenne par type synchronisable", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("génère une entrée booléenne par type synchronisable", () => {
     for (const t of SYNC_OBJECT_TYPES) {
       const def = settingDef(`sync.type.${t.id}`);
       expect(def).toBeDefined();
@@ -232,7 +233,8 @@ describe("registry coverage", () => {
     ...SYNC_SETTING_DOMAINS.map((d) => `sync.domain.${d.id}`),
   ];
 
-  test("registers every value row in the inventory", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("registers every value row in the inventory", () => {
     for (const k of NEW_KEYS) expect(settingDef(k), k).toBeDefined();
   });
 

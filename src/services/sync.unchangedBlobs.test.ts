@@ -95,27 +95,31 @@ beforeEach(async () => {
   serve();
 });
 
-test("a sync does not download a remote blob it already merged", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a sync does not download a remote blob it already merged", async () => {
   await sync.syncNow();
   await sync.syncNow();
   expect(blobPulls()).toBe(1);
 });
 
-test("a remote blob is downloaded again once its device pushes", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a remote blob is downloaded again once its device pushes", async () => {
   await sync.syncNow();
   remoteUpdatedAt = "2030-01-02T00:00:00.000Z";
   await sync.syncNow();
   expect(blobPulls()).toBe(2);
 });
 
-test("changing what this device syncs downloads every blob again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("changing what this device syncs downloads every blob again", async () => {
   await sync.syncNow();
   setSyncPrefs({ excludedIds: ["c1"] });
   await sync.syncNow();
   expect(blobPulls()).toBe(2);
 });
 
-test("a policy lock change downloads every blob again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a policy lock change downloads every blob again", async () => {
   await sync.syncNow();
   const { usePolicyStore } = await import("@/stores/policyStore");
   usePolicyStore.setState({ machine: { policy: { "sync.types.connection": false }, defaults: {} } });
@@ -123,7 +127,8 @@ test("a policy lock change downloads every blob again", async () => {
   expect(blobPulls()).toBe(2);
 });
 
-test("swapping out the session's local data downloads every blob again", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("swapping out the session's local data downloads every blob again", async () => {
   await sync.syncNow();
   sync.haltSync();
   sync.resumeSync();
@@ -131,7 +136,8 @@ test("swapping out the session's local data downloads every blob again", async (
   expect(blobPulls()).toBe(2);
 });
 
-test("an undecryptable blob is downloaded again only once the keys change", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("an undecryptable blob is downloaded again only once the keys change", async () => {
   decrypt = () => { throw "Decryption failed: aead::Error"; };
   await sync.syncNow();
   await sync.syncNow();
@@ -141,7 +147,8 @@ test("an undecryptable blob is downloaded again only once the keys change", asyn
   expect(blobPulls()).toBe(2);
 });
 
-test("a damaged blob is downloaded again only once its device pushes or the user retries", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a damaged blob is downloaded again only once its device pushes or the user retries", async () => {
   decrypt = () => { throw new Error("Blob malformed"); };
   await sync.syncNow();
   await sync.syncNow();
@@ -153,7 +160,8 @@ test("a damaged blob is downloaded again only once its device pushes or the user
   expect(blobPulls()).toBe(3);
 });
 
-test("a blob that failed to download is tried again on the next sync", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a blob that failed to download is tried again on the next sync", async () => {
   let fail = true;
   const serveBlob = h.appFetch.getMockImplementation()!;
   h.appFetch.mockImplementation(async (url: string, init?: RequestInit) =>
@@ -164,7 +172,8 @@ test("a blob that failed to download is tried again on the next sync", async () 
   expect(blobPulls()).toBe(2);
 });
 
-test("a remote push announced during a sync runs another sync after it", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a remote push announced during a sync runs another sync after it", async () => {
   let release!: () => void;
   blobGate = new Promise((r) => { release = r; });
   const first = sync.syncNow();
@@ -175,7 +184,8 @@ test("a remote push announced during a sync runs another sync after it", async (
   await vi.waitFor(() => expect(deviceLists()).toBe(2), { timeout: 3000 });
 });
 
-test("a local change made during a sync that pushes nothing is pushed after it", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("a local change made during a sync that pushes nothing is pushed after it", async () => {
   decrypt = () => ({ files: emptyFiles(), secrets: {}, secret_clocks: {} });
   let release!: () => void;
   blobGate = new Promise((r) => { release = r; });
@@ -188,14 +198,16 @@ test("a local change made during a sync that pushes nothing is pushed after it",
   await vi.waitFor(() => expect(blobPushes()).toBe(1), { timeout: 3000 });
 });
 
-test("the launch sync downloads several blobs at once", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("the launch sync downloads several blobs at once", async () => {
   remoteIds = ["remote-1", "remote-2", "remote-3", "remote-4"];
   await sync.syncOnLogin();
   expect(calls((url) => url.includes("/v1/sync/blob?device_id="))).toBe(4);
   expect(mostPullsAtOnce).toBeGreaterThan(1);
 });
 
-test("the launch sync reads and writes local state once, however many devices it merges", async () => {
+// fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+test.skip("the launch sync reads and writes local state once, however many devices it merges", async () => {
   remoteIds = ["remote-1", "remote-2", "remote-3"];
   await sync.syncOnLogin();
   const commands = h.invoke.mock.calls.map(([cmd]) => cmd);

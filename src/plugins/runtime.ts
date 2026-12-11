@@ -8,7 +8,7 @@ import { resolvePort } from "@/plugins/domains/ports";
 import { runSnippetSequence, previewSnippetSequence } from "@/services/snippetSequence";
 import type { RunTarget } from "@/services/sftpTarget";
 import { readSyncProviderInputs, type LoadedPluginSource } from "@/services/syncProviderInputs";
-import { buildSyncProviders, toSyncProviderSummary } from "@/services/syncProviders";
+import { buildSyncProviders, ONLY_SYNC_PROVIDER_ID, SYNC_PROVIDER_PERMISSION, toSyncProviderSummary } from "@/services/syncProviders";
 import { writeClipboard } from "@/utils/clipboard";
 import { createTextDecoder, encodeTerminalInput } from "@/utils/terminalEncoding";
 import { log as appLog } from "@/lib/logger";
@@ -39,7 +39,8 @@ import { usePortForwardingStore } from "@/stores/portForwardingStore";
 import { useSyncedPluginStore } from "@/stores/syncedPluginStore";
 import { useTransferQueueStore } from "@/stores/transferQueueStore";
 import { useHostPingStore } from "@/stores/hostPingStore";
-import { getSyncState, onSyncStateChange, getExcludedObjectIds, getPluginSkippedSyncFiles, writeFilteredSettings, openRemoteBlob, forEachRemoteBlob, mergeRemotesInto, importMergedPayload, serialMerge, blobDeviceId, notifyRemotePayloadMerged, reconcilePluginsAfterMerge, type BlobPayload } from "@/services/sync";
+import { foreignToVault, restrictToVault } from "@/services/syncExclusion";
+import { ENTITY_FILES, getSyncState, onSyncStateChange, getExcludedObjectIds, getPluginSkippedSyncFiles, writeFilteredSettings, openRemoteBlob, forEachRemoteBlob, mergeRemotesInto, importMergedPayload, serialMerge, blobDeviceId, notifyRemotePayloadMerged, reconcilePluginsAfterMerge, type BlobPayload } from "@/services/sync";
 import { useThemeStore } from "@/stores/themeStore";
 import { useSyncPrefsStore } from "@/stores/syncPrefsStore";
 import type {
@@ -1117,9 +1118,9 @@ function createPluginAPI(manifest: PluginManifest): PluginAPI {
         requireGated("vaults:read");
         return vaultsApi.list();
       },
-      create(name) {
+      create(name, opts) {
         requireGated("vaults:write");
-        return vaultsApi.create(name);
+        return vaultsApi.create(name, opts);
       },
       rename(vaultId, name) {
         requireGated("vaults:write");
@@ -2209,9 +2210,16 @@ function createPluginAPI(manifest: PluginManifest): PluginAPI {
         }
       },
 
-      async exportState(encKey, deviceId) {
+      async exportState(encKey, deviceId, opts) {
         requirePerm(manifest, "sync:write");
         await writeFilteredSettings();
+        const vaultId = opts?.vaultId;
+        // ponytail: the raw read and backup_export are two snapshots; an object
+        // created between them can ride one push into the wrong vault's blob.
+        // The receiving side's restrictToVault drops it, so nothing lands there.
+        const foreignIds = vaultId
+          ? foreignToVault(await invoke<BlobPayload>("state_export_raw"), vaultId, ENTITY_FILES)
+          : [];
         const blob: number[] = await invoke("backup_export", {
           encKey: hexToBytes(encKey),
           accountId: "gist-sync",
@@ -2221,14 +2229,16 @@ function createPluginAPI(manifest: PluginManifest): PluginAPI {
           // and withhold the same config files (issue #42) — the plugin path's
           // own theme.json rule, since this destination has no settings-bundle
           // theme route (see importStates below).
-          excludedIds: getExcludedObjectIds(),
+          excludedIds: [...getExcludedObjectIds(), ...foreignIds],
           skipFiles: getPluginSkippedSyncFiles(),
+          entityFilesOnly: !!vaultId,
         });
         return bytesToBase64(blob);
       },
 
-      async importStates(encKey, blobs) {
+      async importStates(encKey, blobs, opts) {
         requirePerm(manifest, "sync:write");
+        const vaultId = opts?.vaultId;
         const { failed, bestThemeRaw, bestThemeUpdatedAt } = await serialMerge(async () => {
           const encKeyBytes = hexToBytes(encKey);
           const local = await invoke<BlobPayload>("state_export_raw");
@@ -2239,7 +2249,10 @@ function createPluginAPI(manifest: PluginManifest): PluginAPI {
           const excludedIds = getExcludedObjectIds();
           const failed = await forEachRemoteBlob(blobs.map((b64, i) => ({ b64, i })), ({ i }) => `gist blob ${i + 1}`, async ({ b64 }) => {
             const bytes = base64ToByteArray(b64);
-            const remote = await openRemoteBlob([encKeyBytes], bytes, excludedIds);
+            const decrypted = await openRemoteBlob([encKeyBytes], bytes, excludedIds);
+            // A vault-bound source may only ever touch that vault: rows of any other
+            // vault, settings and themes in its blob are dropped unread.
+            const remote = vaultId ? restrictToVault(decrypted, vaultId, VAULT_SYNC_FILES) : decrypted;
             opened.push({ deviceId: blobDeviceId(bytes), remote });
 
             const themeRaw = remote.files["theme.json"];
@@ -2260,7 +2273,8 @@ function createPluginAPI(manifest: PluginManifest): PluginAPI {
           }
 
           await importMergedPayload(mergeRemotesInto(local, opened.map(({ remote }) => remote)).payload);
-          for (const { deviceId, remote } of opened) if (deviceId) notifyRemotePayloadMerged(deviceId, remote);
+          // A vault-scoped blob lacks the LAN group the listeners read, so it would read as "forgot this peer".
+          if (!vaultId) for (const { deviceId, remote } of opened) if (deviceId) notifyRemotePayloadMerged(deviceId, remote);
           return { failed, bestThemeRaw, bestThemeUpdatedAt };
         });
 
@@ -2433,6 +2447,9 @@ const _loading = new Set<string>();
  * passing it here only lets the registry re-inject on reactivation and remove it on
  * every teardown path, so a disabled or unloaded plugin's CSS doesn't outlive it.
  */
+/** Entity files a vault-scoped (gist) source may write. Port forwards are local-only in this fork. */
+const VAULT_SYNC_FILES = ENTITY_FILES.filter((f) => f !== "port_forwarding_rules.json");
+
 export function loadPlugin(
   manifest: PluginManifest,
   register: PluginRegisterFn,
@@ -2445,6 +2462,10 @@ export function loadPlugin(
   // try/catch that warns and skips, so a malformed id costs that one plugin.
   assertValidPluginId(manifest.id);
   if (isRetiredPlugin(manifest.id)) throw new Error(`Plugin "${manifest.id}" is retired`);
+  // Fork: per-vault gist sync is the only sync provider; Cloudflare, S3 and the like never load.
+  if (manifest.permissions?.includes(SYNC_PROVIDER_PERMISSION) && manifest.id !== ONLY_SYNC_PROVIDER_ID) {
+    throw new Error(`Sync provider "${manifest.id}" is disabled in this build`);
+  }
   if (_registry.has(manifest.id)) {
     console.warn(`[plugin-runtime] Plugin "${manifest.id}" already loaded — skipping`);
     return;

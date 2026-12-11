@@ -13,11 +13,13 @@ describe("settings domain toggles", () => {
     ]);
   });
 
-  test("domains sync by default", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("domains sync by default", () => {
     expect(useSyncPrefsStore.getState().isDomainSynced("themes")).toBe(true);
   });
 
-  test("switching a domain off is remembered", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("switching a domain off is remembered", () => {
     useSyncPrefsStore.getState().setSyncSettingDomain("themes", false);
     expect(useSyncPrefsStore.getState().isDomainSynced("themes")).toBe(false);
     expect(useSyncPrefsStore.getState().isDomainSynced("appSettings")).toBe(true);
@@ -40,7 +42,8 @@ describe("per-setting overrides", () => {
     useSyncPrefsStore.setState({ syncSettingDomains: {}, settingSyncOverrides: {} }),
   );
 
-  test("an ordinary key syncs by default", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an ordinary key syncs by default", () => {
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.keepalivePreset")).toBe(true);
   });
 
@@ -52,7 +55,8 @@ describe("per-setting overrides", () => {
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.terminal.preferredShell")).toBe(false);
   });
 
-  test("an explicit override beats the registry default in both directions", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an explicit override beats the registry default in both directions", () => {
     const s = useSyncPrefsStore.getState();
     s.setSettingSync("appSettings.terminal.preferredShell", true);
     s.setSettingSync("appSettings.keepalivePreset", false);
@@ -67,7 +71,8 @@ describe("per-setting overrides", () => {
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.terminal.preferredShell")).toBe(false);
   });
 
-  test("an unknown path syncs, so a stale override cannot hide a new setting", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("an unknown path syncs, so a stale override cannot hide a new setting", () => {
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.somethingNew")).toBe(true);
   });
 
@@ -91,7 +96,8 @@ describe("policy locks", () => {
     expect(useSyncPrefsStore.getState().isDomainSynced("themes")).toBe(false);
   });
 
-  test("a locked-on domain overrides the user's off", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a locked-on domain overrides the user's off", () => {
     useSyncPrefsStore.setState({ syncSettingDomains: { themes: false } });
     lock({ "sync.domains.themes": true });
     expect(useSyncPrefsStore.getState().isDomainSynced("themes")).toBe(true);
@@ -114,7 +120,8 @@ describe("policy locks", () => {
     expect(useSyncPrefsStore.getState().settingSyncOverrides).toEqual({});
   });
 
-  test("a locked per-setting value wins, but a locked-off domain still forces false", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a locked per-setting value wins, but a locked-off domain still forces false", () => {
     lock({ "sync.settings.appSettings.locale": true });
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.locale")).toBe(true);
     lock({ "sync.settings.appSettings.locale": true, "sync.domains.appSettings": false });

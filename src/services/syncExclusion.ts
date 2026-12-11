@@ -92,3 +92,43 @@ export function collectExcludedIds(
   }
   return [...out];
 }
+
+/**
+ * Ids in `payload` that do not belong to `vaultId`, for per-vault sync destinations
+ * (gist-sync binds one gist to one vault): entity rows whose `vault_id` is another
+ * vault or absent (synced plugins and the like belong to no single vault), plus the
+ * object id of every secret not owned by a kept row. Secrets naming no object at
+ * all are out of an id filter's reach; callers drop those separately.
+ */
+export function foreignToVault(payload: BlobPayload, vaultId: string, entityFiles: readonly string[]): string[] {
+  const keep = new Set<string>();
+  const foreign = new Set<string>();
+  for (const f of entityFiles) {
+    let rows: unknown;
+    try { rows = JSON.parse(payload.files[f] ?? "[]"); } catch { continue; }
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows as Array<{ id?: unknown; vault_id?: unknown }>) {
+      if (typeof row?.id !== "string") continue;
+      (row.vault_id === vaultId ? keep : foreign).add(row.id);
+    }
+  }
+  for (const key of [...Object.keys(payload.secrets ?? {}), ...Object.keys(payload.secret_clocks ?? {})]) {
+    const id = secretObjectId(key);
+    if (id != null && !keep.has(id)) foreign.add(id);
+  }
+  for (const id of keep) foreign.delete(id);
+  return [...foreign];
+}
+
+/** `payload` cut down to `vaultId`: its entity rows and their secrets, nothing else. */
+export function restrictToVault(
+  payload: BlobPayload,
+  vaultId: string,
+  entityFiles: readonly string[],
+  alsoExcluded: Iterable<string> = [],
+): BlobPayload {
+  const filtered = filterRemoteExcluded(payload, [...foreignToVault(payload, vaultId, entityFiles), ...alsoExcluded], entityFiles);
+  const files: Record<string, string> = {};
+  for (const f of entityFiles) if (filtered.files[f] != null) files[f] = filtered.files[f];
+  return { files, ...filterSecrets(filtered, (id) => id != null) };
+}

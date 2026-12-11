@@ -230,6 +230,10 @@ pub fn backup_export(
     excluded_ids: Option<Vec<String>>,
     skip_files: Option<Vec<String>>,
     skip_secret_prefixes: Option<Vec<String>>,
+    // Per-vault destinations (gist-sync): only entity files and secrets owned by
+    // an object travel, never settings, themes, plugin storage or object-less
+    // secrets, which belong to no vault. The caller excludes other vaults' ids.
+    entity_files_only: Option<bool>,
 ) -> Result<Vec<u8>, String> {
     let key = blob_key(&enc_key)?;
 
@@ -258,11 +262,17 @@ pub fn backup_export(
         PLUGIN_META_PREFIX,
         &skip,
     );
+    if entity_files_only.unwrap_or(false) {
+        files.retain(|name, _| ENTITY_FILES.contains(&name.as_str()));
+    }
     let data = state.export_all()?;
     let mut secrets = data.secrets;
     let mut clocks = data.clocks;
     let excluded: HashSet<String> = excluded_ids.unwrap_or_default().into_iter().collect();
     strip_excluded(&mut files, &mut secrets, &mut clocks, &excluded);
+    if entity_files_only.unwrap_or(false) {
+        drop_secrets(&mut secrets, &mut clocks, |key| key.split(':').nth(1).is_none());
+    }
     strip_secret_prefixes(
         &mut secrets,
         &mut clocks,

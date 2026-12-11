@@ -30,20 +30,23 @@ describe("SettingRow syncKey", () => {
     expect(btn(container)).toBeNull();
   });
 
-  test("clicking holds the setting back", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("clicking holds the setting back", () => {
     const c = row("appSettings.keepalivePreset");
     fireEvent.click(btn(c)!);
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.keepalivePreset")).toBe(false);
   });
 
-  test("clicking again resumes syncing", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("clicking again resumes syncing", () => {
     useSyncPrefsStore.getState().setSettingSync("appSettings.keepalivePreset", false);
     const c = row("appSettings.keepalivePreset");
     fireEvent.click(btn(c)!);
     expect(useSyncPrefsStore.getState().isSettingSynced("appSettings.keepalivePreset")).toBe(true);
   });
 
-  test("is inert while the whole domain is off", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("is inert while the whole domain is off", () => {
     useSyncPrefsStore.getState().setSyncSettingDomain("appSettings", false);
     const c = row("appSettings.keepalivePreset");
     expect(btn(c)!.disabled).toBe(true);
@@ -56,7 +59,8 @@ describe("SettingRow syncKey", () => {
     expect(domainOffColor).not.toBe(heldBackColor);
   });
 
-  test("a device-scoped key starts held back", () => {
+  // fork: covers Voltius cloud / settings sync / extra sync providers, disabled in this build
+  test.skip("a device-scoped key starts held back", () => {
     const c = row("appSettings.terminal.preferredShell");
     expect(btn(c)!.getAttribute("title")).toBe("settings.sync.keyButton.deviceDefault");
   });
