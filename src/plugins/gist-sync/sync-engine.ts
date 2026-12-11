@@ -15,9 +15,16 @@ import type { GistSyncState, SyncStatus } from "./types";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-/** vaultId → gistId. One gist per vault and one vault per gist: the gist's
- *  manifest names its vault, and every sync checks that before touching it. */
-export type VaultGists = Record<string, string>;
+/** A vault's gists: it pulls from `importId` and pushes to every `exportIds` entry.
+ *  Every gist's manifest names this vault, and every sync checks that before
+ *  touching it, so a gist can never carry another vault. */
+export interface VaultGistConfig {
+  gists: string[];
+  importId: string | null;
+  exportIds: string[];
+}
+
+export type VaultGists = Record<string, VaultGistConfig>;
 
 /** Per-vault outcome of the last sync round. */
 export interface VaultSyncInfo {
@@ -67,8 +74,7 @@ function setGistState(status: SyncStatus, error?: string) {
 
 let _api: PluginAPI;
 let _pollInterval: ReturnType<typeof setInterval> | null = null;
-/** Auto sync runs every minute; not user-configurable. */
-export const POLL_SECONDS = 60;
+export const DEFAULT_POLL_SECONDS = 60;
 // `${gistId}/${deviceId}` → last known pushedAt (change detection for pull)
 let _lastSeenPushedAt: Record<string, string> = {};
 const seenKey = (gistId: string, deviceId: string) => `${gistId}/${deviceId}`;
@@ -121,22 +127,35 @@ async function getEncKey(vaultId: string, salt: string): Promise<string> {
 // ─── Bindings ─────────────────────────────────────────────────────────────────
 
 export async function getVaultGists(): Promise<VaultGists> {
-  return (await _api.storage.get<VaultGists>("vaultGists")) ?? {};
+  const stored = (await _api.storage.get<Record<string, VaultGistConfig | string>>("vaultGists")) ?? {};
+  // Earlier fork builds stored one gist id per vault.
+  return Object.fromEntries(Object.entries(stored).map(([vaultId, c]) => [
+    vaultId,
+    typeof c === "string" ? { gists: [c], importId: c, exportIds: [c] } : c,
+  ]));
 }
 
-async function saveVaultGists(bindings: VaultGists): Promise<void> {
-  await _api.storage.set("vaultGists", bindings);
+async function saveVaultGists(all: VaultGists): Promise<void> {
+  await _api.storage.set("vaultGists", all);
   await refreshConfigured();
 }
 
-/** Bindings whose vault still exists here and has a token; a deleted vault's gist is left alone. */
-async function liveBindings(): Promise<Array<[vaultId: string, gistId: string, pat: string]>> {
+async function updateVault(vaultId: string, edit: (c: VaultGistConfig) => VaultGistConfig): Promise<void> {
+  const all = await getVaultGists();
+  const next = edit(all[vaultId] ?? { gists: [], importId: null, exportIds: [] });
+  if (next.gists.length === 0) delete all[vaultId];
+  else all[vaultId] = next;
+  await saveVaultGists(all);
+}
+
+/** Vaults that still exist here, have a token and at least one gist. */
+async function liveBindings(): Promise<Array<[vaultId: string, config: VaultGistConfig, pat: string]>> {
   const vaults = new Set(_api.vaults.list().map((v) => v.id));
-  const out: Array<[string, string, string]> = [];
-  for (const [vaultId, gistId] of Object.entries(await getVaultGists())) {
-    if (!vaults.has(vaultId)) continue;
+  const out: Array<[string, VaultGistConfig, string]> = [];
+  for (const [vaultId, config] of Object.entries(await getVaultGists())) {
+    if (!vaults.has(vaultId) || config.gists.length === 0) continue;
     const pat = await _api.vault.get(patKey(vaultId));
-    if (pat) out.push([vaultId, gistId, pat]);
+    if (pat) out.push([vaultId, config, pat]);
   }
   return out;
 }
@@ -177,21 +196,28 @@ async function boundManifest(pat: string, gistId: string, vaultId: string): Prom
   return manifest;
 }
 
-/** The manifest of the gist bound to `vaultId` (for the devices list), or null when unbound. */
+/** The manifest of the vault's import-source gist (for the devices list), or null. */
 export async function getVaultManifest(vaultId: string): Promise<GistManifest | null> {
-  const gistId = (await getVaultGists())[vaultId];
-  if (!gistId) return null;
-  return boundManifest(await requirePat(vaultId), gistId, vaultId);
+  const importId = (await getVaultGists())[vaultId]?.importId;
+  if (!importId) return null;
+  return boundManifest(await requirePat(vaultId), importId, vaultId);
 }
 
 // ─── Setup ────────────────────────────────────────────────────────────────────
+
+/** Add a gist to a vault: the first one becomes the import source, every new one exports. */
+async function addGist(vaultId: string, gistId: string): Promise<void> {
+  await updateVault(vaultId, (c) => c.gists.includes(gistId) ? c : {
+    gists: [...c.gists, gistId],
+    importId: c.importId ?? gistId,
+    exportIds: [...c.exportIds, gistId],
+  });
+}
 
 export async function createVaultGist(vaultId: string): Promise<{ id: string; url: string }> {
   const vault = _api.vaults.list().find((v) => v.id === vaultId);
   if (!vault) throw new Error(`Vault "${vaultId}" not found`);
   const pat = await requirePat(vaultId);
-  const bindings = await getVaultGists();
-  if (bindings[vaultId]) throw new Error(_api.i18n.t("errVaultAlreadyLinked"));
 
   const salt = generateSaltHex();
   const deviceId = await getDeviceId();
@@ -210,45 +236,67 @@ export async function createVaultGist(vaultId: string): Promise<{ id: string; ur
     [`device-${deviceId}.b64`]: { filename: `device-${deviceId}.b64`, content: blob },
   });
 
-  await saveVaultGists({ ...bindings, [vaultId]: id });
+  await addGist(vaultId, id);
   return { id, url };
 }
 
+/** Add an existing gist to `vaultId`, refusing one made for another vault. */
+export async function linkGistToVault(vaultId: string, gistId: string): Promise<void> {
+  await boundManifest(await requirePat(vaultId), gistId, vaultId);
+  await addGist(vaultId, gistId);
+}
+
 /**
- * Bind an existing gist (made on another device) to the vault its manifest names,
- * creating that vault here with the same id when needed, and store the token and
- * passphrase under it. Returns the vault id.
+ * Set up a vault from a gist made on another device: create that vault here with the
+ * same id when needed, store the token and passphrase under it, and add the gist.
+ * Returns the vault id.
  */
 export async function linkExistingGist(pat: string, passphrase: string, gistId: string): Promise<string> {
   const manifest = await getManifest(_api.http, pat, gistId);
   const { vaultId, vaultName } = manifest;
   if (!vaultId) throw new Error(_api.i18n.t("errGistNotVaultScoped"));
 
-  const bindings = await getVaultGists();
-  if (bindings[vaultId] && bindings[vaultId] !== gistId) throw new Error(_api.i18n.t("errVaultAlreadyLinked"));
-
   if (!_api.vaults.list().some((v) => v.id === vaultId)) {
     _api.vaults.create(vaultName || "Synced vault", { id: vaultId });
   }
   await setVaultCredentials(vaultId, pat, passphrase);
-  await saveVaultGists({ ...bindings, [vaultId]: gistId });
+  await addGist(vaultId, gistId);
   return vaultId;
 }
 
-export async function unlinkVault(vaultId: string): Promise<void> {
-  const { [vaultId]: _, ...rest } = await getVaultGists();
-  delete _vaultErrors[vaultId];
-  await saveVaultGists(rest);
+/** Remove a gist from the vault (it stays on GitHub). Roles move to a remaining gist. */
+export async function unlinkGist(vaultId: string, gistId: string): Promise<void> {
+  await updateVault(vaultId, (c) => {
+    const gists = c.gists.filter((g) => g !== gistId);
+    const exportIds = c.exportIds.filter((g) => g !== gistId);
+    return {
+      gists,
+      importId: c.importId === gistId ? gists[0] ?? null : c.importId,
+      exportIds: exportIds.length > 0 || gists.length === 0 ? exportIds : [gists[0]],
+    };
+  });
+  if (!(await getVaultGists())[vaultId]) delete _vaultErrors[vaultId];
 }
 
-export async function deleteVaultGist(vaultId: string): Promise<void> {
-  const gistId = (await getVaultGists())[vaultId];
-  if (gistId) await deleteGistById(_api.http, await requirePat(vaultId), gistId);
-  await unlinkVault(vaultId);
+export async function deleteGist(vaultId: string, gistId: string): Promise<void> {
+  await deleteGistById(_api.http, await requirePat(vaultId), gistId);
+  await unlinkGist(vaultId, gistId);
+}
+
+export async function setImportSource(vaultId: string, gistId: string): Promise<void> {
+  await updateVault(vaultId, (c) => ({ ...c, importId: gistId }));
+}
+
+/** Turn a gist's export role on or off; the vault always keeps at least one export. */
+export async function setExport(vaultId: string, gistId: string, on: boolean): Promise<void> {
+  await updateVault(vaultId, (c) => {
+    const exportIds = on ? [...new Set([...c.exportIds, gistId])] : c.exportIds.filter((g) => g !== gistId);
+    return exportIds.length > 0 ? { ...c, exportIds } : c;
+  });
 }
 
 export async function removeDevice(vaultId: string, deviceId: string): Promise<void> {
-  const gistId = (await getVaultGists())[vaultId];
+  const gistId = (await getVaultGists())[vaultId]?.importId;
   if (!gistId) return;
   const pat = await requirePat(vaultId);
   await deleteDeviceFile(_api.http, pat, gistId, deviceId);
@@ -298,13 +346,13 @@ async function pushVault(vaultId: string, gistId: string, pat: string, deviceId:
   return Math.round(blob.length * 3 / 4);
 }
 
-/** Run `step` for every bound vault; one vault failing never stops the others. */
-async function eachVault(step: (vaultId: string, gistId: string, pat: string, deviceId: string) => Promise<unknown>): Promise<string[]> {
+/** Run `step` for every vault with gists; one vault failing never stops the others. */
+async function eachVault(step: (vaultId: string, config: VaultGistConfig, pat: string, deviceId: string) => Promise<unknown>): Promise<string[]> {
   const deviceId = await getDeviceId();
   const failures: string[] = [];
-  for (const [vaultId, gistId, pat] of await liveBindings()) {
+  for (const [vaultId, config, pat] of await liveBindings()) {
     try {
-      await step(vaultId, gistId, pat, deviceId);
+      await step(vaultId, config, pat, deviceId);
       delete _vaultErrors[vaultId];
     } catch (err) {
       const name = _api.vaults.list().find((v) => v.id === vaultId)?.name ?? vaultId;
@@ -315,30 +363,38 @@ async function eachVault(step: (vaultId: string, gistId: string, pat: string, de
   return failures;
 }
 
-/** Push every vault to its gist (used on quit). */
+/** Pull a vault from its import source, then push it to each export destination. */
+async function syncVault(vaultId: string, config: VaultGistConfig, pat: string, deviceId: string, doPull: boolean): Promise<number> {
+  if (doPull && config.importId) await pullVault(vaultId, config.importId, pat, deviceId);
+  let total = 0;
+  for (const gistId of config.exportIds) total += await pushVault(vaultId, gistId, pat, deviceId);
+  return total;
+}
+
+/** Push every vault to its export gists (used on quit). */
 export async function push(): Promise<void> {
   let total = 0;
-  await eachVault(async (...args) => { total += await pushVault(...args); });
+  await eachVault(async (vaultId, config, pat, deviceId) => { total += await syncVault(vaultId, config, pat, deviceId, false); });
   _gistBlobSizeBytes = total;
 }
 
-/** Pull every vault from its gist. */
+/** Pull every vault from its import-source gist. */
 export async function pull(): Promise<void> {
-  await eachVault(pullVault);
+  await eachVault((vaultId, config, pat, deviceId) =>
+    config.importId ? pullVault(vaultId, config.importId, pat, deviceId) : Promise.resolve());
 }
 
 // ─── Sync cycle ───────────────────────────────────────────────────────────────
 
 export async function syncNow(): Promise<void> {
   if (!(await isConfigured())) return;
-  if (_pollInterval === null) startPoll();
+  if (_pollInterval === null) startPoll(await pollIntervalSeconds());
   if (_gistStatus === "syncing") return;
 
   setGistState("syncing");
   let total = 0;
-  const failures = await eachVault(async (vaultId, gistId, pat, deviceId) => {
-    await pullVault(vaultId, gistId, pat, deviceId);
-    total += await pushVault(vaultId, gistId, pat, deviceId);
+  const failures = await eachVault(async (vaultId, config, pat, deviceId) => {
+    total += await syncVault(vaultId, config, pat, deviceId, true);
     await _api.storage.set(`lastSync:${vaultId}`, new Date().toISOString());
   });
   _gistBlobSizeBytes = total;
@@ -363,10 +419,14 @@ function errorMessage(err: unknown): string {
 
 // ─── Poll loop ────────────────────────────────────────────────────────────────
 
-export function startPoll() {
+export async function pollIntervalSeconds(): Promise<number> {
+  return (await _api.storage.get<number>("pollIntervalSeconds")) ?? DEFAULT_POLL_SECONDS;
+}
+
+export function startPoll(intervalSeconds: number) {
   stopPoll();
   if (!_api.isActive()) return;
-  _pollInterval = setInterval(() => syncNow().catch(() => {}), POLL_SECONDS * 1000);
+  _pollInterval = setInterval(() => syncNow().catch(() => {}), intervalSeconds * 1000);
 }
 
 export function stopPoll() {

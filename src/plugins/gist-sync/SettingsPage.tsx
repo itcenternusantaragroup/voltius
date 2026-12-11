@@ -1,15 +1,21 @@
 import { writeClipboard } from "./clipboard";
 import { openExternal } from "./openExternal";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useAutosave, useCopiedFlash, useT, Icon, InfoTooltip, StatusDot } from "@voltius/ui";
 import type { PluginAPI } from "@/plugins/api";
 import {
   createVaultGist,
   linkExistingGist,
-  unlinkVault,
-  deleteVaultGist,
+  linkGistToVault,
+  unlinkGist,
+  deleteGist,
+  setImportSource,
+  setExport,
   removeDevice,
   syncNow,
+  startPoll,
+  pollIntervalSeconds,
+  DEFAULT_POLL_SECONDS,
   getVaultGists,
   getVaultCredentials,
   setVaultCredentials,
@@ -17,6 +23,7 @@ import {
   getVaultManifest,
   getDeviceId,
   type VaultGists,
+  type VaultGistConfig,
   type VaultSyncInfo,
 } from "./sync-engine";
 import { listVoltiusGists, type GistDevice } from "./gist-api";
@@ -137,12 +144,56 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-// ─── GistActions ──────────────────────────────────────────────────────────────
+// ─── RolePill ─────────────────────────────────────────────────────────────────
 
-function GistActions({
+function RolePill({
+  icon,
+  label,
+  active,
+  disabled,
+  title,
+  onClick,
+}: {
+  icon: string;
+  label: string;
+  active: boolean;
+  disabled?: boolean;
+  title: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={disabled ? undefined : onClick}
+      disabled={disabled}
+      title={title}
+      className={[
+        "flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-colors",
+        active
+          ? "bg-[color-mix(in_srgb,var(--t-accent)_14%,transparent)] text-(--t-accent) border-(--t-accent)"
+          : disabled
+          ? "opacity-40 cursor-not-allowed text-(--t-text-dim) border-(--t-border)"
+          : "cursor-pointer text-(--t-text-dim) border-(--t-border) hover:border-(--t-border-hover) hover:text-(--t-text-muted)",
+        disabled ? "cursor-not-allowed" : "cursor-pointer",
+      ].join(" ")}
+    >
+      <Icon icon={icon} width={11} />
+      {label}
+    </button>
+  );
+}
+
+// ─── GistRow ──────────────────────────────────────────────────────────────────
+
+function GistRow({
   gistId,
+  isImportSource,
+  isExportDest,
   isConfirmingDelete,
   isDeleting,
+  isLastExport,
+  onSetImportSource,
+  onToggleExportDest,
   onUnlink,
   onDeleteRequest,
   onDeleteConfirm,
@@ -150,8 +201,13 @@ function GistActions({
   t,
 }: {
   gistId: string;
+  isImportSource: boolean;
+  isExportDest: boolean;
   isConfirmingDelete: boolean;
   isDeleting: boolean;
+  isLastExport: boolean;
+  onSetImportSource: () => void;
+  onToggleExportDest: (checked: boolean) => void;
   onUnlink: () => void;
   onDeleteRequest: () => void;
   onDeleteConfirm: () => void;
@@ -161,38 +217,96 @@ function GistActions({
   const url = `https://gist.github.com/${gistId}`;
   const shortId = `${gistId.slice(0, 8)}…`;
   const { copied, flash } = useCopiedFlash(1500);
-  const iconBtn = "p-1 rounded-sm text-(--t-text-dim) hover:text-(--t-text-muted) hover:bg-(--t-bg-card-hover) transition-colors cursor-pointer";
+  const handleCopyLink = () => {
+    writeClipboard(url).then(() => flash());
+  };
 
   if (isConfirmingDelete) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-(--t-status-error) bg-[color-mix(in_srgb,var(--t-status-error)_6%,transparent)]">
         <span className="text-xs text-(--t-status-error)">
           <Rich text={t("confirmDelete")} nodes={{ id: <span className="font-mono">{shortId}</span> }} />
         </span>
-        <Btn variant="secondary" small onClick={onDeleteCancel} disabled={isDeleting}>{t("cancel")}</Btn>
-        <Btn variant="danger" small onClick={onDeleteConfirm} disabled={isDeleting}>
-          {isDeleting ? t("deleting") : t("delete")}
-        </Btn>
+        <div className="flex gap-1.5 shrink-0">
+          <Btn variant="secondary" small onClick={onDeleteCancel} disabled={isDeleting}>
+            {t("cancel")}
+          </Btn>
+          <Btn variant="danger" small onClick={onDeleteConfirm} disabled={isDeleting}>
+            {isDeleting ? (
+              <span className="flex items-center gap-1">
+                <Icon icon="lucide:loader-circle" width={11} className="animate-spin" />
+                {t("deleting")}
+              </span>
+            ) : t("delete")}
+          </Btn>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-1">
-      <Icon icon="custom:github" width={13} className="text-(--t-text-dim)" />
-      <span className="text-sm font-mono text-(--t-text-primary)">{shortId}</span>
-      <button type="button" onClick={() => openExternal(url)} className={iconBtn} title={t("openOnGitHub")}>
-        <Icon icon="lucide:external-link" width={12} />
-      </button>
-      <button type="button" onClick={() => writeClipboard(url).then(() => flash())} className={iconBtn} title={t("copyGistUrl")}>
-        <Icon icon={copied ? "lucide:check" : "lucide:copy"} width={12} className={copied ? "text-(--t-status-connected)" : ""} />
-      </button>
-      <button type="button" onClick={onUnlink} className={iconBtn} title={t("unlink")}>
-        <Icon icon="lucide:unlink" width={12} />
-      </button>
-      <button type="button" onClick={onDeleteRequest} className={`${iconBtn} hover:text-(--t-status-error)`} title={t("deleteFromGitHub")}>
-        <Icon icon="lucide:trash-2" width={12} />
-      </button>
+    <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-(--t-border) bg-(--t-bg-base) hover:border-(--t-border-hover) group transition-colors">
+      {/* Gist ID + link */}
+      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+        <Icon icon="custom:github" width={13} className="shrink-0 text-(--t-text-dim)" />
+        <span className="text-sm font-mono text-(--t-text-primary)">{shortId}</span>
+        <button
+          type="button"
+          onClick={() => openExternal(url)}
+          className="text-(--t-text-dim) hover:text-(--t-accent) transition-colors"
+          title={t("openOnGitHub")}
+        >
+          <Icon icon="lucide:external-link" width={11} />
+        </button>
+      </div>
+
+      {/* Role pills */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <RolePill
+          icon="lucide:arrow-down-to-line"
+          label={t("roleImport")}
+          active={isImportSource}
+          disabled={isImportSource}
+          title={t("roleImportTitle")}
+          onClick={onSetImportSource}
+        />
+        <RolePill
+          icon="lucide:arrow-up-from-line"
+          label={t("roleExport")}
+          active={isExportDest}
+          disabled={isLastExport}
+          title={isLastExport ? t("roleExportLastTitle") : t("roleExportTitle")}
+          onClick={() => onToggleExportDest(!isExportDest)}
+        />
+      </div>
+
+      {/* Actions — visible on hover */}
+      <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          title={t("copyGistUrl")}
+          className="p-1 rounded-sm text-(--t-text-dim) hover:text-(--t-text-muted) hover:bg-(--t-bg-card-hover) transition-colors cursor-pointer"
+        >
+          <Icon icon={copied ? "lucide:check" : "lucide:copy"} width={13} className={copied ? "text-(--t-status-connected)" : ""} />
+        </button>
+        <button
+          type="button"
+          onClick={onUnlink}
+          title={t("unlink")}
+          className="p-1 rounded-sm text-(--t-text-dim) hover:text-(--t-text-muted) hover:bg-(--t-bg-card-hover) transition-colors cursor-pointer"
+        >
+          <Icon icon="lucide:unlink" width={13} />
+        </button>
+        <button
+          type="button"
+          onClick={onDeleteRequest}
+          title={t("deleteFromGitHub")}
+          className="p-1 rounded-sm text-(--t-text-dim) hover:text-(--t-status-error) hover:bg-[color-mix(in_srgb,var(--t-status-error)_8%,transparent)] transition-colors cursor-pointer"
+        >
+          <Icon icon="lucide:trash-2" width={13} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -265,28 +379,43 @@ function CredentialFields({ api, pat, setPat, passphrase, setPassphrase }: {
   );
 }
 
-// ─── One vault: credentials, gist, sync, devices ──────────────────────────────
+// ─── One vault: credentials, gists, sync, devices ─────────────────────────────
 
-function VaultPanel({ api, vaultId, gistId, onChanged }: {
+function VaultPanel({ api, vaultId, config, onChanged }: {
   api: PluginAPI;
   vaultId: string;
-  gistId: string | undefined;
+  config: VaultGistConfig | undefined;
   onChanged: () => Promise<void>;
 }) {
   const t = useT(api);
+  const gists = config?.gists ?? [];
+  const importId = config?.importId ?? null;
+  const exportIds = config?.exportIds ?? [];
+
   const [pat, setPat] = useState("");
   const [passphrase, setPassphrase] = useState("");
-  const [savedPat, setSavedPat] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [linkInput, setLinkInput] = useState("");
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [detected, setDetected] = useState<{ id: string; url: string }[] | null>(null);
   const [info, setInfo] = useState<VaultSyncInfo>({ lastSync: null, error: null });
+  const [interval, setIntervalVal] = useState(DEFAULT_POLL_SECONDS);
   const [devices, setDevices] = useState<GistDevice[]>([]);
   const [myDeviceId, setMyDeviceId] = useState("");
+  const loadedRef = useRef(false);
+
+  const intervalSave = useAutosave({
+    onSave: () => api.storage.set("pollIntervalSeconds", interval).then(() => startPoll(interval)),
+    canSave: () => loadedRef.current && interval >= 10,
+    delay: 800,
+  });
+  useEffect(() => { intervalSave.markDirty(); return intervalSave.schedule(); }, [interval]);
 
   const loadStatus = async () => {
     setInfo(await getVaultSyncInfo(vaultId));
-    if (!gistId) return setDevices([]);
+    if (!importId) return setDevices([]);
     try {
       setDevices((await getVaultManifest(vaultId))?.devices ?? []);
     } catch (e) {
@@ -297,41 +426,58 @@ function VaultPanel({ api, vaultId, gistId, onChanged }: {
   useEffect(() => {
     let active = true;
     (async () => {
-      const [creds, deviceId] = await Promise.all([getVaultCredentials(vaultId), getDeviceId()]);
+      const [creds, deviceId, seconds] = await Promise.all([getVaultCredentials(vaultId), getDeviceId(), pollIntervalSeconds()]);
       if (!active) return;
       setPat(creds.pat ?? "");
       setPassphrase(creds.passphrase ?? "");
-      setSavedPat(!!creds.pat);
       setMyDeviceId(deviceId);
+      setIntervalVal(seconds);
+      loadedRef.current = true;
       await loadStatus();
     })();
     return () => { active = false; };
-  }, [vaultId, gistId]);
+  }, [vaultId, importId]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null);
     try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
+  const changed = async () => { await onChanged(); };
 
   const saveCredentials = () => run(async () => {
     await setVaultCredentials(vaultId, pat, passphrase);
-    setSavedPat(!!pat.trim());
     api.notifications.toast(t("credentialsSaved"), { severity: "success" });
   });
 
   const create = () => run(async () => {
     await createVaultGist(vaultId);
-    await onChanged();
+    await changed();
     api.notifications.toast(t("gistCreated"), { severity: "success" });
     syncNow().catch(() => {});
   });
 
-  const unlink = () => run(async () => { await unlinkVault(vaultId); await onChanged(); });
+  const link = (gistId: string) => run(async () => {
+    await linkGistToVault(vaultId, gistId);
+    await changed();
+    setShowLinkInput(false); setLinkInput("");
+    setDetected((d) => d?.filter((g) => g.id !== gistId) ?? null);
+    api.notifications.toast(t("gistLinked"), { severity: "success" });
+    syncNow().catch(() => {});
+  });
 
-  const remove = () => run(async () => {
-    await deleteVaultGist(vaultId);
-    setConfirmDelete(false);
-    await onChanged();
+  const detect = () => run(async () => {
+    setShowLinkInput(false); setDetected(null);
+    const { pat: stored } = await getVaultCredentials(vaultId);
+    if (!stored) throw new Error(t("errPatFirst"));
+    const found = await listVoltiusGists(api.http, stored);
+    setDetected(found);
+    if (found.length === 0) setError(t("errNoGistsFound"));
+  });
+
+  const remove = (gistId: string) => run(async () => {
+    await deleteGist(vaultId, gistId);
+    setConfirmDeleteId(null);
+    await changed();
     api.notifications.toast(t("gistDeleted"), { severity: "success" });
   });
 
@@ -354,27 +500,111 @@ function VaultPanel({ api, vaultId, gistId, onChanged }: {
         </div>
       </Card>
 
-      <Card title={t("gist")}>
-        {gistId ? (
-          <GistActions
-            gistId={gistId}
-            isConfirmingDelete={confirmDelete}
-            isDeleting={busy}
-            onUnlink={unlink}
-            onDeleteRequest={() => setConfirmDelete(true)}
-            onDeleteConfirm={remove}
-            onDeleteCancel={() => setConfirmDelete(false)}
-            t={t}
-          />
+      {/* Gists — the original multi-gist card, scoped to this vault */}
+      <div className={CARD}>
+        <div className="flex items-center justify-between">
+          <p className={CARD_TITLE}>{t("gists")} {gists.length > 0 && `(${gists.length})`}</p>
+          {gists.length > 0 && (
+            <p className="text-[10px] text-(--t-text-dim)">
+              <Rich
+                text={t("rolesHint")}
+                nodes={{
+                  import: <span className="font-medium">{t("roleImport")}</span>,
+                  export: <span className="font-medium">{t("roleExport")}</span>,
+                }}
+              />
+            </p>
+          )}
+        </div>
+
+        {gists.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            {gists.map((gistId) => (
+              <GistRow
+                key={gistId}
+                gistId={gistId}
+                isImportSource={importId === gistId}
+                isExportDest={exportIds.includes(gistId)}
+                isLastExport={exportIds.length === 1 && exportIds[0] === gistId}
+                isConfirmingDelete={confirmDeleteId === gistId}
+                isDeleting={busy && confirmDeleteId === gistId}
+                onSetImportSource={() => run(async () => { await setImportSource(vaultId, gistId); await changed(); })}
+                onToggleExportDest={(on) => run(async () => { await setExport(vaultId, gistId, on); await changed(); })}
+                onUnlink={() => run(async () => { await unlinkGist(vaultId, gistId); await changed(); })}
+                onDeleteRequest={() => setConfirmDeleteId(gistId)}
+                onDeleteConfirm={() => remove(gistId)}
+                onDeleteCancel={() => setConfirmDeleteId(null)}
+                t={t}
+              />
+            ))}
+          </div>
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm text-(--t-text-dim)">{t("notSynced")}</span>
-            <Btn onClick={create} disabled={busy || !savedPat}>{busy ? t("creating") : t("createVaultGist")}</Btn>
+          <div className="flex flex-col items-center gap-2 py-4 text-center">
+            <Icon icon="custom:github" width={28} className="text-(--t-text-dim) opacity-40" />
+            <p className="text-sm text-(--t-text-dim)">{t("noGists")}</p>
+            <p className="text-xs text-(--t-text-dim) opacity-70">{t("noGistsSub")}</p>
           </div>
         )}
-      </Card>
 
-      {gistId && (
+        <div className="flex gap-2 flex-wrap items-center pt-1 border-t border-(--t-border)">
+          <Btn onClick={create} disabled={busy}>
+            <span className="flex items-center gap-1.5">
+              <Icon icon={busy ? "lucide:loader-circle" : "lucide:plus"} width={13} className={busy ? "animate-spin" : ""} />
+              {busy ? t("creating") : t("newGist")}
+            </span>
+          </Btn>
+          <Btn variant="secondary" onClick={detect} disabled={busy}>
+            <span className="flex items-center gap-1.5">
+              <Icon icon="lucide:scan-search" width={13} />
+              {t("autoDetect")}
+            </span>
+          </Btn>
+          <button
+            type="button"
+            onClick={() => { setShowLinkInput((v) => !v); setDetected(null); }}
+            className="text-xs text-(--t-text-dim) hover:text-(--t-text-muted) underline underline-offset-2 transition-colors"
+          >
+            {showLinkInput ? t("cancel") : t("enterIdManually")}
+          </button>
+        </div>
+
+        {detected !== null && detected.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs text-(--t-text-dim)">{t("foundGists", { count: detected.length })}</p>
+            {detected.map((g) => (
+              <div key={g.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-(--t-border) bg-(--t-bg-base)">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Icon icon="custom:github" width={13} className="shrink-0 text-(--t-text-dim)" />
+                  <span className="text-sm font-mono text-(--t-text-primary)">{g.id.slice(0, 8)}…</span>
+                  <button type="button" onClick={() => openExternal(g.url)} className="text-(--t-text-dim) hover:text-(--t-accent)" title={t("openOnGitHub")}>
+                    <Icon icon="lucide:external-link" width={11} />
+                  </button>
+                </div>
+                {gists.includes(g.id)
+                  ? <span className="text-xs text-(--t-text-dim) opacity-60">{t("linked")}</span>
+                  : <Btn small onClick={() => link(g.id)} disabled={busy}>{t("link")}</Btn>}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {showLinkInput && (
+          <div className="flex gap-2 items-center">
+            <input
+              autoFocus
+              type="text"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && linkInput.trim() && link(gistIdOf(linkInput))}
+              placeholder={t("linkPlaceholder")}
+              className="form-input flex-1 px-3 py-2 rounded-lg text-sm outline-hidden bg-(--t-bg-input) border border-(--t-border) text-(--t-text-primary)"
+            />
+            <Btn onClick={() => link(gistIdOf(linkInput))} disabled={!linkInput.trim() || busy}>{t("link")}</Btn>
+          </div>
+        )}
+      </div>
+
+      {gists.length > 0 && (
         <Card title={t("sync")}>
           <Row label={t("status")}>
             <StatusDot tone={info.error ? "error" : "connected"} />
@@ -385,7 +615,16 @@ function VaultPanel({ api, vaultId, gistId, onChanged }: {
             </span>
           </Row>
           <Row label={t("pollInterval")}>
-            <span className="text-sm text-(--t-text-primary)">{t("autoSync")}</span>
+            <input
+              type="number"
+              min={10}
+              max={3600}
+              value={interval}
+              onChange={(e) => setIntervalVal(Number(e.target.value))}
+              className="w-20 px-2 py-1 rounded-lg text-sm outline-hidden bg-(--t-bg-input) border border-(--t-border) text-(--t-text-primary)"
+            />
+            <span className="text-sm text-(--t-text-dim)">{t("seconds")}</span>
+            <SaveIndicator saveState={intervalSave.saveState} />
           </Row>
           <div className="flex justify-end">
             <Btn onClick={syncVaults} disabled={busy}>{busy ? t("syncing") : t("syncNow")}</Btn>
@@ -393,8 +632,8 @@ function VaultPanel({ api, vaultId, gistId, onChanged }: {
         </Card>
       )}
 
-      {gistId && devices.length > 0 && (
-        <Card title={t("vaultDevices", { count: devices.length })}>
+      {importId && devices.length > 0 && (
+        <Card title={t("devicesTitle", { count: devices.length })}>
           <div className="flex flex-col gap-1">
             {devices.map((device) => {
               const isMe = device.id === myDeviceId;
@@ -537,7 +776,7 @@ export function createSettingsPage(api: PluginAPI): React.FC {
           >
             {vaults.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name}{bindings[v.id] ? "" : ` — ${t("notSynced")}`}
+                {v.name}{bindings[v.id]?.gists.length ? "" : ` — ${t("notSynced")}`}
               </option>
             ))}
             <option value={LINK_NEW}>{t("linkFromOtherDevice")}</option>
@@ -548,11 +787,11 @@ export function createSettingsPage(api: PluginAPI): React.FC {
         {selected === LINK_NEW ? (
           <LinkPanel
             api={api}
-            bound={new Set(Object.values(bindings))}
+            bound={new Set(Object.values(bindings).flatMap((c) => c.gists))}
             onLinked={async (vaultId) => { await refresh(); setSelected(vaultId); }}
           />
         ) : current ? (
-          <VaultPanel key={current.id} api={api} vaultId={current.id} gistId={bindings[current.id]} onChanged={refresh} />
+          <VaultPanel key={current.id} api={api} vaultId={current.id} config={bindings[current.id]} onChanged={refresh} />
         ) : null}
       </div>
     );

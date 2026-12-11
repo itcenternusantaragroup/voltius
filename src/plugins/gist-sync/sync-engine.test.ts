@@ -206,7 +206,7 @@ describe("gist-sync vault isolation", () => {
     expect(api.sync.importStates).not.toHaveBeenCalled();
   });
 
-  test("linking a gist binds it to the vault its manifest names, with that vault's own token", async () => {
+  test("linking a gist from another device creates its vault (same id) with that vault's own token", async () => {
     const { api, store } = makeApi();
     store.set("vaultGists", {});
     engine.init(api);
@@ -214,17 +214,48 @@ describe("gist-sync vault isolation", () => {
 
     await expect(engine.linkExistingGist("token-b", "", "gB")).resolves.toBe("vault-b");
     expect(api.vaults.create).toHaveBeenCalledWith("B", { id: "vault-b" });
-    expect(store.get("vaultGists")).toEqual({ "vault-b": "gB" });
+    expect(store.get("vaultGists")).toEqual({ "vault-b": { gists: ["gB"], importId: "gB", exportIds: ["gB"] } });
     expect(await engine.getVaultCredentials("vault-b")).toEqual({ pat: "token-b", passphrase: null });
   });
 
-  test("a vault already bound to one gist cannot be bound to another, nor can a whole-state gist be linked", async () => {
-    const { api } = makeApi();
+  test("a vault accepts more gists of its own but refuses another vault's gist and whole-state gists", async () => {
+    const { api, store } = makeApi();
     engine.init(api);
     getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "personal", devices: [] });
-    await expect(engine.linkExistingGist("pat", "", "g-other")).rejects.toThrow(/already syncs/);
+    await engine.linkGistToVault("personal", "g-backup");
+    expect(store.get("vaultGists")).toEqual({ personal: { gists: ["g1", "g-backup"], importId: "g1", exportIds: ["g1", "g-backup"] } });
+
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "work", devices: [] });
+    await expect(engine.linkGistToVault("personal", "g-work")).rejects.toThrow(/different vault/);
 
     getManifest.mockResolvedValue({ schema: 1, salt: "00", devices: [] });
     await expect(engine.linkExistingGist("pat", "", "g-legacy")).rejects.toThrow(/older version/);
+  });
+
+  test("a vault pulls only from its import gist and pushes to every export gist", async () => {
+    const { api, store } = makeApi();
+    store.set("vaultGists", { personal: { gists: ["g1", "g2", "g3"], importId: "g2", exportIds: ["g1", "g3"] } });
+    engine.init(api);
+    getManifest.mockResolvedValue({ schema: 1, salt: "00", vaultId: "personal", devices: [{ id: "other", pushedAt: "t" }] });
+    const { getDeviceBlobs, patchFiles } = await import("./gist-api");
+    vi.mocked(getDeviceBlobs).mockResolvedValue([{ deviceId: "other", blob: "b" }]);
+    vi.mocked(api.sync.importStates).mockResolvedValue({ unreadable: [] });
+
+    await engine.syncNow();
+
+    expect(vi.mocked(getDeviceBlobs).mock.calls.map((c) => c[2])).toEqual(["g2"]);
+    expect(vi.mocked(patchFiles).mock.calls.map((c) => c[2])).toEqual(["g1", "g3"]);
+  });
+
+  test("roles stay valid: unlinking the import gist moves import, and the last export cannot be switched off", async () => {
+    const { api, store } = makeApi();
+    store.set("vaultGists", { personal: { gists: ["g1", "g2"], importId: "g1", exportIds: ["g1"] } });
+    engine.init(api);
+
+    await engine.setExport("personal", "g1", false);
+    expect((store.get("vaultGists") as Record<string, { exportIds: string[] }>).personal.exportIds).toEqual(["g1"]);
+
+    await engine.unlinkGist("personal", "g1");
+    expect(store.get("vaultGists")).toEqual({ personal: { gists: ["g2"], importId: "g2", exportIds: ["g2"] } });
   });
 });

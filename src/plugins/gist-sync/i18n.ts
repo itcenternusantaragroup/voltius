@@ -206,7 +206,7 @@ export const messages: Record<PluginLocale, Record<string,string>> = {
     "status": "Status",
     "syncedAgo": "Synced {{time}}",
     "notYetSynced": "Not yet synced",
-    "pollInterval": "Auto sync",
+    "pollInterval": "Poll interval",
     "seconds": "seconds",
     "syncing": "Syncing…",
     "syncNow": "Sync Now",
