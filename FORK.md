@@ -12,9 +12,11 @@ official change and re-apply the patch's intent.
   `layout.vaultSidebar.vaultLimitTitle/Body` in every `src/i18n/locales/*/layout.json`.
 
 ## 2. Per-vault GitHub Gist sync
-- Intent: each vault has its own GitHub token, passphrase and gist. A gist's manifest
-  names its vault (`vaultId`); sync refuses any gist bound to another vault. Only that
-  vault's objects and their secrets are exported or accepted. Auto sync every 60 s.
+- Intent: each vault has its own GitHub token, passphrase and gists. A vault can hold
+  several gists with Import/Export roles (pull from the import gist, push to every
+  export gist). A gist's manifest names its vault (`vaultId`); sync refuses any gist
+  bound to another vault. Only that vault's objects and their secrets are exported or
+  accepted. Poll interval editable, default 60 s.
 - Plugin: `src/plugins/gist-sync/*` (version 9.0.0 so the official plugin never replaces it).
 - Plumbing: `exportState/importStates(..., { vaultId })` in `src/plugins/runtime.ts` and
   `src/plugins/api.ts`; `foreignToVault` / `restrictToVault` in `src/services/syncExclusion.ts`;
